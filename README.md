@@ -17,7 +17,7 @@ bash <이 저장소 경로>/install.sh <프로젝트 경로>
 
 | | |
 | --- | --- |
-| **무엇이 설치되나** | 스킬 4개, 에이전트 정의 4개, 역할 훅, 커밋 훅, `CLAUDE.md` 공통 규칙, 문서 틀 |
+| **무엇이 설치되나** | 스킬 5개, 에이전트 정의 4개, 역할 훅과 검사 기록 훅, 커밋 훅, `CLAUDE.md` 공통 규칙, 문서 틀 |
 | **어디에** | `.claude/skills`, `.claude/agents`, `.claude/hooks`, `.claude/settings.json`(hooks만 병합), `.claude/arch.json`, `CLAUDE.md`, `docs/`, git 훅 폴더 |
 | **덮어쓰지 않는 것** | `CLAUDE.md` 프로젝트 칸, `.claude/arch.json`의 값, `docs/` 아래 있던 문서, 프로젝트 고유 스킬, 원래 git 훅 |
 | **업데이트** | 같은 명령을 다시 실행하거나, Claude Code 안에서 `/arch-update` |
@@ -51,11 +51,13 @@ bash <이 저장소 경로>/install.sh <프로젝트 경로>
 | 스킬 | 언제 | 하는 일 |
 | --- | --- | --- |
 | `/arch-plan <요청>` | 새 기능, 플레이 피드백 | 캐물어 결정을 잠그고, 티켓 묶음을 승인받고, 티켓 파일을 쓰고, `arch-cycle`로 이어 간다 |
+| `/arch-plan docs/decide/<이름>.md` | 정할 것 목록을 풀 때 | 풀 수 있는 항목 하나를 맡아 종류(조사 / 시제품 / 캐묻기 / 작업)대로 풀고, 다 풀리면 티켓 묶음으로 이어 간다 |
+| `/arch-correct [실수]` | 같은 지적이 두 번 나왔을 때 | 반복 실수를 분류하고, 고른 하나를 구조 → 타입 → 검사 → 테스트 중 가장 높은 단계에서 막는 티켓 묶음을 만든다. 예전 실수 코드로 잡히는지 증명이 완료 조건 |
 | `/arch-cycle [cycle-NN]` | 승인된 묶음을 돌릴 때, 끊긴 주기를 이어 갈 때 | 주기 브랜치에서 티켓을 끝까지 돌리고 주기 끝 보고를 한다 |
 | `/arch-setup` | 설치 직후 한 번 | `.claude/arch.json`과 `CLAUDE.md` 프로젝트 칸을 채우고, 원래 규칙과 겹치는 곳을 정리하고, 훅이 막는지 확인한다 |
 | `/arch-update` | 묶음이 바뀌었을 때 | 최신판을 다시 설치한다 |
 
-넷 다 사람이 부를 때만 돈다 (`disable-model-invocation: true`).
+모두 사람이 부를 때만 돈다 (`disable-model-invocation: true`).
 
 ## 에이전트
 
@@ -75,7 +77,8 @@ bash <이 저장소 경로>/install.sh <프로젝트 경로>
 | ② 서브에이전트는 push하지 않는다 | `role-guard.js` |
 | ③ 서브에이전트는 워크트리 밖에서 커밋하지 않는다 | `role-guard.js` (`git rev-parse`로 연결된 워크트리인지 봄) |
 | ④ 누구도 `--no-verify`로 게이트를 건너뛰지 않는다 | `role-guard.js` |
-| 게이트가 실패한 코드는 커밋하지 않는다 | git `pre-commit` → `.claude/hooks/commit-gate.js` |
+| ⑤ 기획은 목표 부합 검사 통과 없이 주기 브랜치에 코드·데이터를 저장(커밋·워커 브랜치 합치기)하지 않는다 | `.claude/hooks/verify-record.js` (SubagentStop 훅, `verifier` 보고 첫 줄을 브랜치마다 기록) + `role-guard.js` (통과 뒤에 바뀐 파일·커밋이 있으면 거부) |
+| 게이트가 실패한 코드는 커밋하지 않는다 | git `pre-commit` → `.claude/hooks/commit-gate.js` (커밋에 안 들어가는 코드·데이터 변경이 작업 폴더에 있으면 경고) |
 | 검사 에이전트는 고치지 않는다 | 에이전트 정의의 `tools` |
 
 - 메인 세션과 서브에이전트는 훅 입력의 `agent_id`로 가른다.
@@ -90,9 +93,13 @@ bash <이 저장소 경로>/install.sh <프로젝트 경로>
 | --- | --- |
 | `plannerProtected` | 기획이 직접 고치면 안 되는 폴더 (예: `["Assets/_Project/", "Server/", "GameData/"]`) |
 | `gate.paths` | 이 아래가 바뀐 커밋만 게이트를 돈다 |
-| `gate.commands` | 커밋 훅이 순서대로 돌리는 명령. 비어 있으면 경고만 하고 통과 |
+| `gate.commands` | 커밋 훅이 순서대로 돌리는 명령 (컴파일, 단위 테스트처럼 빠른 것). 비어 있으면 경고만 하고 통과 |
+| `gate.measure.paths` / `gate.measure.commands` | 측정 기준 게이트. 이 아래가 바뀐 티켓(밸런스·측정)과 주기 끝에 기획이 돌린다. 커밋마다 돌지 않는다 |
+| `gate.cycleEnd` | 주기 끝 게이트 (봇 스모크, 스크린샷 비교, 성능 예산) |
+| `lanes` | 레인 이름과 동시에 몇 명(`wip`). 배열이라 재설치가 기본값으로 늘리지 않는다 |
 | `review.cleanupAtCycleEnd` | 주기 끝 코드 정리 검사 (기본 true) |
 | `review.securityPaths` | 이 아래가 바뀐 주기 끝에 보안 검사 |
+| `review.requireVerifierBeforeSave` | ⑤를 켜고 끈다 (기본 true) |
 | `blockedEditTools` | 메인 세션에서 통째로 막는 MCP 도구 이름 (정규식) |
 | `allowMainEditEnv` | ①을 끄는 환경 변수 이름 |
 | `worktreeDir` | 워커 워크트리를 만드는 곳 |
@@ -139,4 +146,4 @@ bash tests/install.sh   # 임시 저장소에 설치·재설치하고, 훅이 �
 
 - 버전은 `VERSION` (3판 = 3.x).
 - 첫 판은 Claude Code만 지원한다. Codex 같은 다른 도구는 「도구 호출 직전 훅 + 호출한 쪽 구분 + 역할별 도구 제한」이 있으면 같은 구조로 더할 수 있다.
-- 아직 없는 것: 「목표 부합 검사를 거쳐야 저장」을 훅으로 강제하기(서브에이전트가 끝날 때 도는 훅에 무엇이 들어오는지 먼저 확인 필요), 재미 기준을 측정 테스트로 만드는 스킬, 반복 실수를 구조로 막는 스킬.
+- 아직 없는 것: 재미 기준을 측정 테스트로 만드는 일을 돕는 스킬 (지금은 `arch-plan`이 측정 게이트가 비어 있으면 그 테스트를 만드는 티켓을 먼저 넣는 데까지), 테스트 목록(`docs/tests.md`)이 실제 테스트와 맞는지 확인하는 검사.

@@ -87,6 +87,13 @@ check "plannerProtected 가 남음" "grep -q '\"src/\"' '$dest/.claude/arch.json
 check "source 가 남음" "grep -q 'keep-me' '$dest/.claude/arch.json'"
 check "옛 공통 구간이 새 판으로 바뀜" "! grep -q '옛 공통 규칙' '$dest/CLAUDE.md' && grep -q '## 공통 규칙 (AI 개발 아키텍쳐)' '$dest/CLAUDE.md'"
 check "그래도 원래 내용은 남음" "grep -q '프로젝트 고유 규칙 한 줄' '$dest/CLAUDE.md'"
+check "새 키(gate.measure, gate.cycleEnd, lanes)가 더해짐" "node -e \"const c=require(process.argv[1]);process.exit(c.gate.measure&&Array.isArray(c.gate.cycleEnd)&&c.lanes.length&&c.review.requireVerifierBeforeSave===true?0:1)\" '$(winpath "$dest")/.claude/arch.json'"
+check "검사 기록 훅(SubagentStop)이 한 번만 들어감" "[ \$(grep -c 'verify-record.js' '$dest/.claude/settings.json') -eq 1 ]"
+node -e "
+const fs=require('fs');const p=process.argv[1];const c=JSON.parse(fs.readFileSync(p,'utf8'));
+c.lanes=[{name:'규칙',wip:3}];fs.writeFileSync(p,JSON.stringify(c,null,2));" "$(winpath "$dest")/.claude/arch.json"
+bash "$repo_root/install.sh" "$dest" > /dev/null 2>&1
+check "재설치가 프로젝트의 lanes 를 기본값으로 늘리지 않음" "node -e \"const c=require(process.argv[1]);process.exit(c.lanes.length===1&&c.lanes[0].wip===3?0:1)\" '$(winpath "$dest")/.claude/arch.json'"
 
 # ---------------------------------------------------------------- 역할 훅
 echo "역할 훅"
@@ -134,7 +141,59 @@ node -e "
 const fs=require('fs');const p=process.argv[1];const c=JSON.parse(fs.readFileSync(p,'utf8'));
 c.gate.commands=['node -e \"process.exit(0)\"'];fs.writeFileSync(p,JSON.stringify(c,null,2));" "$root/.claude/arch.json"
 git -C "$dest" add src/b.c .claude/arch.json
-check "게이트가 통과하면 코드 커밋 통과" "git -C '$dest' commit -q -m code >/dev/null 2>&1"
+echo 'int z = 9;' > "$dest/src/loose.c"
+git -C "$dest" commit -q -m code > "$work/commit.log" 2>&1
+check "게이트가 통과하면 코드 커밋 통과" "git -C '$dest' log -1 --format=%s | grep -q '^code$'"
+check "커밋에 안 들어가는 코드 변경이 있으면 경고" "grep -q 'src/loose.c' '$work/commit.log'"
+rm -f "$dest/src/loose.c"
+
+# ---------------------------------------------------------------- ⑤ 목표 부합 검사를 거쳐야 저장
+echo "검사를 거쳐야 저장 (⑤)"
+record() { printf '%s' "$1" | node "$dest/.claude/hooks/verify-record.js"; }
+vjson() { printf '{"hook_event_name":"SubagentStop","agent_type":"%s","agent_id":"v1","cwd":"%s","last_assistant_message":"%s"}' "$1" "$root" "$2"; }
+commit_cmd='{"tool_name":"Bash","tool_input":{"command":"git add src/c.c && git commit -m t"},"cwd":"'"$root"'"}'
+git -C "$dest" checkout -q -b cycle-01
+echo 'int c = 3;' > "$dest/src/c.c"
+check "⑤ 검사 기록 없이 주기 브랜치에 코드 저장 거부" "denied '$commit_cmd'"
+record "$(vjson verifier '판정 **지적 있음**, 깊이 규칙')"
+check "⑤ 검사가 「지적 있음」이면 거부" "denied '$commit_cmd'"
+record "$(vjson worker '판정 통과')"
+check "⑤ verifier 가 아닌 서브에이전트의 「통과」는 기록 안 됨" "denied '$commit_cmd'"
+record "$(vjson verifier '판정 **통과** · 깊이 규칙\n완료 기준 ...')"
+check "⑤ 검사 「통과」 뒤에는 저장 통과 (대상 없으면 지금 브랜치)" "! denied '$commit_cmd'"
+touch -d '+1 minute' "$dest/src/c.c"
+check "⑤ 통과 뒤에 바뀐 파일이 있으면 거부" "denied '$commit_cmd'"
+git -C "$dest" checkout -q main
+check "⑤ 주기 브랜치가 아니면(main) 검사하지 않음" "! denied '$commit_cmd'"
+git -C "$dest" checkout -q cycle-01
+git -C "$dest" stash -q -u -- src/c.c
+echo '메모 2' > "$dest/docs/note2.md"
+check "⑤ 문서만 바뀐 저장은 통과" "! denied '$commit_cmd'"
+git -C "$dest" checkout -q -b cycle-01-T02
+echo 'int d = 4;' > "$dest/src/d.c"
+git -C "$dest" add src/d.c
+GIT_COMMITTER_DATE="$(date -d '+1 hour' -R)" git -C "$dest" -c core.hooksPath=/dev/null commit -q -m worker
+git -C "$dest" checkout -q cycle-01
+merge_cmd='{"tool_name":"Bash","tool_input":{"command":"git merge --no-ff cycle-01-T02"},"cwd":"'"$root"'"}'
+check "⑤ 검사 뒤에 커밋된 워커 브랜치 합치기 거부" "denied '$merge_cmd'"
+record "$(vjson verifier '판정 통과 · 깊이 규칙 · 대상 cycle-01-T02')"
+check "⑤ 통과 기록보다 나중에 커밋된 워커 브랜치는 여전히 거부" "denied '$merge_cmd'"
+git -C "$dest" checkout -q -b cycle-01-T03 cycle-01
+echo 'int e = 5;' > "$dest/src/e.c"
+git -C "$dest" add src/e.c
+GIT_COMMITTER_DATE="$(date -d '-1 hour' -R)" git -C "$dest" -c core.hooksPath=/dev/null commit -q -m worker3
+git -C "$dest" checkout -q cycle-01
+merge3='{"tool_name":"Bash","tool_input":{"command":"git merge --no-ff cycle-01-T03"},"cwd":"'"$root"'"}'
+check "⑤ 다른 워커 브랜치의 통과 기록으로는 합치지 못함" "denied '$merge3'"
+record "$(vjson verifier '판정 **통과** · 깊이 규칙 · 대상 cycle-01-T03')"
+record "$(vjson verifier '판정 **지적 있음** · 깊이 규칙 · 대상 cycle-01-T02')"
+check "⑤ 그 브랜치가 통과했으면 합치기 통과 (다른 브랜치의 지적과 무관)" "! denied '$merge3'"
+check "⑤ 합치기 되돌리기(--abort)는 통과" "! denied '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git merge --abort\"},\"cwd\":\"$root\"}'"
+node -e "
+const fs=require('fs');const p=process.argv[1];const c=JSON.parse(fs.readFileSync(p,'utf8'));
+c.review.requireVerifierBeforeSave=false;fs.writeFileSync(p,JSON.stringify(c,null,2));" "$root/.claude/arch.json"
+check "⑤ 설정으로 끄면 통과" "! denied '$merge_cmd'"
+git -C "$dest" checkout -q main
 
 # ---------------------------------------------------------------- 유니티
 echo "유니티 프로젝트"

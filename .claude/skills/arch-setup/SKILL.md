@@ -24,7 +24,12 @@ disable-model-invocation: true
 | `plannerProtected` | 기획 에이전트가 직접 고치면 안 되는 폴더 (게임 코드, 서버 코드, 게임 데이터) | 코드·데이터가 있는 폴더. 문서·설정·`.claude/`는 넣지 않는다 |
 | `gate.paths` | 이 아래 파일이 바뀐 커밋만 게이트를 돈다 | `plannerProtected` + 빌드에 영향을 주는 설정(패키지 목록, 프로젝트 설정) |
 | `gate.commands` | 커밋 훅이 순서대로 돌리는 명령. 실패하면 커밋 거부 | 빌드 → 단위 테스트. **엔진 에디터가 열려 있으면 실패하는 명령은 넣지 않는다** (커밋할 때마다 막힌다). 그런 게이트는 프로젝트 칸 「게이트」에만 적는다 |
+| `gate.measure.paths` | 이 아래가 바뀌면 측정 게이트를 돈다 | 밸런스 수치 데이터, 판정 로직, 봇 컨트롤러 |
+| `gate.measure.commands` | 측정 기준 게이트 (3판 4.1의 3단계). 봇 대량 플레이로 핵심 재미 문서의 튜닝 기준을 잰다 | 이미 있는 측정 테스트(카테고리, Explicit 등)를 찾아 넣는다. **`gate.commands`에서는 빼서** 커밋마다 돌지 않게 한다. 없으면 비워 두고, 프로젝트 칸 「현재 단계」에 측정 기준이 아직 없다고 적는다 |
+| `gate.cycleEnd` | 주기 끝 게이트 (4.1의 4~6단계: 봇 스모크, 스크린샷 비교, 성능 예산) | 있는 것만. 없으면 비워 둔다 |
+| `lanes` | 레인 이름과 동시에 몇 명(`wip`) | 기본은 3판 3.1.1 표. 폴더 구조와 도입 레벨에 맞게 줄인다 (5.1: 처음엔 레인 2개로 시작). 프로젝트 칸 「레인과 폴더」와 같게 |
 | `review.securityPaths` | 이 아래가 바뀐 주기 끝에 보안 검사 | 서버, 네트워크, 인증, 저장, 외부 입력을 받는 코드 |
+| `review.requireVerifierBeforeSave` | 주기 브랜치에 코드·데이터를 저장하기 전에 목표 부합 검사 통과를 훅으로 강제 (⑤) | 기본 true. 엔진 에디터가 저장 때 파일을 자주 다시 써서 헛걸림이 잦으면 사람에게 묻고 끈다 |
 | `review.cleanupAtCycleEnd` | 주기 끝 코드 정리 검사 | 기본 true. 사람이 끄자고 한 적이 있으면(결정 로그) 따른다 |
 | `blockedEditTools` | 경로 없이 코드를 고치는 MCP 도구 (메인 세션에서 통째로 거부) | 이 프로젝트에서 쓰는 MCP 서버의 쓰기 도구 이름을 `.claude/settings*.json`, `.mcp.json`에서 찾아 정규식에 더한다 |
 | `allowMainEditEnv` | 사람이 직접 고치라고 할 때 켜는 환경 변수 | 기본 그대로. 프로젝트가 이미 쓰던 이름이 있으면 그것 |
@@ -40,7 +45,7 @@ disable-model-invocation: true
 - 읽을 문서 (실제로 있는 경로)
 - 게이트: `gate.commands` + 커밋 훅에 넣지 않은 게이트(에디터 컴파일, 배치 테스트, 금지 API 검색 등)
 - 레인과 폴더: 규칙 티켓으로 볼 폴더, 화면·연출 티켓으로 볼 폴더, 동시에 몇 명
-- 코드 규칙: 프로젝트에만 있는 것 (데이터 파일 위치, 입력 시스템, 엔진 설정)
+- 코드 규칙: 프로젝트에만 있는 것 (데이터 파일 위치, 입력 시스템, 엔진 설정). 틀에 있는 3판 4.2 전제(규칙·뷰 분리, 모듈 경계, 텍스트 에셋, 봇 컨트롤러)는 저장소에서 찾아 실제 이름을 채운다. 아직 없는 것은 지우지 말고 「없음 — 도입 레벨 N에서 필요」로 적는다
 - 규칙표 (프로젝트 줄): 규칙마다 무엇이 막는지
 
 ## 4. 원래 있던 규칙과 겹치는 곳 정리
@@ -75,10 +80,13 @@ guard '{"agent_id":"a1","tool_name":"Bash","tool_input":{"command":"git push"},"
 guard '{"agent_id":"a1","tool_name":"Bash","tool_input":{"command":"git commit -m x"},"cwd":"'"$root"'"}'
 # ④ 누구든 --no-verify → deny
 guard '{"tool_name":"Bash","tool_input":{"command":"git commit --no-verify -m x"},"cwd":"'"$root"'"}'
+# ⑤ 주기 브랜치(예: 임시로 만든 cycle-99)에서 검사 기록 없이 gate.paths 아래 변경을 커밋 → deny
+#    (확인한 뒤 임시 브랜치와 임시 파일은 지운다. .git/arch/verified.json 에 기록이 남았으면 그 파일도 지운다)
 ```
 
 - 커밋 훅: `git config core.hooksPath`가 가리키는 폴더에 `pre-commit`이 있고 `arch-commit-gate` 표시가 있는지. 원래 있던 훅은 `pre-commit.project`로 옮겨져 먼저 도는지.
 - 검사 에이전트 정의 셋(`verifier`, `cleanup-reviewer`, `security-reviewer`)의 `tools`에 수정 도구가 없는지.
+- `.claude/settings.json`에 `SubagentStop` 훅(`verify-record.js`, matcher `verifier`)이 있는지.
 - 훅 설정은 **새 세션부터** 적용된다. 사람에게 새 세션에서 「메인 세션에게 보호 폴더 파일을 쓰라고 해 보기」를 한 번 해 보라고 권한다.
 
 ## 6. 마무리

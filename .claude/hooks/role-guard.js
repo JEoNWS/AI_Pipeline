@@ -5,6 +5,10 @@
 // ② 서브에이전트(워커·검사)는 push하지 않는다.
 // ③ 서브에이전트는 워크트리 밖에서 커밋하지 않는다 (한 명씩 일할 때 커밋은 기획 에이전트가).
 // ④ 누구도 git commit --no-verify 로 커밋 게이트를 건너뛰지 않는다.
+// ⑤ 기획 에이전트는 주기 브랜치에 코드·데이터(gate.paths)를 저장하기 전에 목표 부합 검사(verifier) 통과를 거친다.
+//    통과 기록(verify-record.js 가 브랜치마다 남김)이 없거나, 그 뒤에 바뀐 파일이 있거나,
+//    합치려는 워커 브랜치가 그 뒤에 커밋됐으면 막는다.
+//    끄기: .claude/arch.json review.requireVerifierBeforeSave = false
 //
 // 메인 세션 구분: 훅 입력에 agent_id 가 있으면 서브에이전트, 없으면 메인 세션.
 // 설정: .claude/arch.json (없으면 아무것도 막지 않는다).
@@ -70,6 +74,67 @@ function isLinkedWorktree(cwd) {
   }
 }
 
+function gitOut(args, cwd) {
+  try {
+    return execFileSync('git', args, {
+      cwd: normalize(cwd), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000,
+    });
+  } catch {
+    return null;
+  }
+}
+
+const underAny = (f, dirs) => dirs.some((d) => f === d.replace(/\/$/, '') || f.startsWith(d.endsWith('/') ? d : `${d}/`));
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function lastPass(cwd, target) {
+  const common = gitOut(['rev-parse', '--git-common-dir'], cwd);
+  if (!common) return 0;
+  try {
+    const rec = JSON.parse(fs.readFileSync(path.join(path.resolve(normalize(cwd), common.trim()), 'arch', 'verified.json'), 'utf8'));
+    return Number(rec.targets && rec.targets[target] && rec.targets[target].pass) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+// ⑤ 주기 브랜치에 저장하려는데 목표 부합 검사 통과 뒤에 바뀐 것이 있으면 이유를, 없으면 null.
+function unverifiedReason(cmd, cwd, cfg) {
+  if (!cfg.review || cfg.review.requireVerifierBeforeSave === false) return null;
+  const prefix = escapeRe(cfg.cycleBranchPrefix || 'cycle-');
+  const branch = (gitOut(['branch', '--show-current'], cwd) || '').trim();
+  if (!new RegExp(`^${prefix}\\d+$`).test(branch)) return null;
+  const paths = (cfg.gate && Array.isArray(cfg.gate.paths)) ? cfg.gate.paths : [];
+  const merge = new RegExp(`\\bgit\\b[^|;&\\n]*\\smerge\\b[^|;&\\n]*\\s(${prefix}\\d+-[^\\s;&|]+)`).exec(cmd);
+  if (merge && !/\s--(abort|quit|continue)\b/.test(cmd)) {
+    const pass = lastPass(cwd, merge[1]);
+    const t = Number((gitOut(['log', '-1', '--format=%ct', merge[1]], cwd) || '').trim()) * 1000;
+    if (!pass) return `워커 브랜치 ${merge[1]} 의 목표 부합 검사 통과 기록이 없습니다`;
+    if (t && t > pass) return `워커 브랜치 ${merge[1]} 의 마지막 커밋이 그 브랜치의 마지막 목표 부합 검사 통과보다 나중입니다`;
+    return null;
+  }
+
+  if (!GIT_COMMIT.test(cmd) || paths.length === 0) return null;
+  const pass = lastPass(cwd, branch);
+  // 같은 명령 안에서 git add 를 할 수 있으므로 스테이지한 것 + 아직 안 한 변경을 모두 본다.
+  const entries = (gitOut(['status', '--porcelain', '--untracked-files=all', '-z'], cwd) || '').split('\0');
+  const files = [];
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    if (e.length < 4) continue;
+    files.push(e.slice(3));
+    if (e[0] === 'R' || e[0] === 'C') i++; // -z 에서 이름 바꾸기는 원래 이름이 다음 칸에 온다
+  }
+  const changed = files.filter((f) => underAny(f, paths));
+  const root = (gitOut(['rev-parse', '--show-toplevel'], cwd) || cwd).trim();
+  for (const f of changed) {
+    let m = 0;
+    try { m = fs.statSync(path.join(normalize(root), f)).mtimeMs; } catch { continue; } // 지운 파일
+    if (m > pass) return `${f} 가 마지막 목표 부합 검사 통과${pass ? '' : '(기록 없음)'}보다 나중에 바뀌었습니다`;
+  }
+  return null;
+}
+
 let raw = '';
 process.stdin.on('data', (c) => { raw += c; });
 process.stdin.on('end', () => {
@@ -113,6 +178,15 @@ process.stdin.on('end', () => {
   if (GIT_COMMIT_NO_VERIFY.test(cmd)) {
     deny('[역할 가드 ④] git commit --no-verify 로 커밋 게이트를 건너뛰지 않습니다. '
       + '게이트가 실패하면 원인을 고치거나, 그 티켓을 미뤄 두고 보고하세요.');
+  }
+
+  // ⑤
+  if (isMain) {
+    const why = unverifiedReason(cmd, input.cwd || root, cfg);
+    if (why) {
+      deny(`[역할 가드 ⑤] ${why}. 주기 브랜치에 코드·데이터를 저장하기 전에 목표 부합 검사(subagent_type: verifier)를 `
+        + '다시 부르고(보고 첫 줄에 「대상 <검사한 브랜치>」를 적게 한다), 첫 줄이 「통과」인지 확인한 뒤 저장하세요. 사람이 찾은 손맛 값만 바꾼 것이면 화면·연출 깊이로 부르면 됩니다.');
+    }
   }
 
   if (!isMain) {

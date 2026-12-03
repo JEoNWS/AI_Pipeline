@@ -3,7 +3,7 @@
 // 스테이지한 파일 중 하나라도 설정의 gate.paths 아래에 있으면 gate.commands 를 순서대로 돌린다.
 // 하나라도 실패하면 커밋하지 않는다. 문서만 바뀐 커밋은 건너뛴다.
 // 설정: .claude/arch.json. gate.commands 가 비어 있으면 경고만 하고 통과시킨다 (설정 전).
-// 한계: 스테이지한 내용이 아니라 작업 폴더 전체를 빌드·테스트한다.
+// 한계: 스테이지한 내용이 아니라 작업 폴더 전체를 빌드·테스트한다. 커밋에 안 들어가는 코드·데이터 변경이 있으면 경고한다.
 'use strict';
 
 const fs = require('fs');
@@ -43,6 +43,16 @@ if (commands.length === 0) {
 }
 
 process.stderr.write(`[커밋 게이트] ${hit} 등 코드·데이터 변경 → 게이트 ${commands.length}개 실행\n`);
+
+// 게이트는 작업 폴더 전체로 돈다. 이 커밋에 안 들어가는 변경이 있으면 결과가 커밋과 다를 수 있으니 알린다.
+const loose = git(['status', '--porcelain', '--untracked-files=all']).split(/\r?\n/)
+  .filter((l) => l.length > 3 && l[1] !== ' ')
+  .map((l) => l.slice(3))
+  .filter((f) => paths.some((p) => f === p.replace(/\/$/, '') || f.startsWith(p.endsWith('/') ? p : `${p}/`)));
+if (loose.length) {
+  process.stderr.write(`[커밋 게이트] 주의: 이 커밋에 안 들어가는 코드·데이터 변경 ${loose.length}개가 작업 폴더에 있어 게이트 결과에 섞입니다 `
+    + `(${loose.slice(0, 5).join(', ')}${loose.length > 5 ? ', …' : ''}). 다른 티켓의 변경이면 치운 뒤 다시 커밋하세요.\n`);
+}
 for (const c of commands) {
   process.stderr.write(`[커밋 게이트] $ ${c}\n`);
   const r = spawnSync(c, { cwd: top, shell: true, stdio: ['ignore', process.stderr, process.stderr] });
