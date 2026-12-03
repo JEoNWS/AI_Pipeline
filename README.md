@@ -6,7 +6,7 @@ AI 코딩 에이전트로 게임을 만들 때 쓰는 개발 구조를 프로젝
 
 ```bash
 # 설치할 프로젝트 루트에서
-rm -rf /tmp/ai-arch && git clone --depth 1 https://github.com/JEoNWS/AIArchitexture.git /tmp/ai-arch && bash /tmp/ai-arch/install.sh && rm -rf /tmp/ai-arch
+rm -rf /tmp/ai-arch && git clone --depth 1 https://github.com/JEoNWS/AI_Pipeline.git /tmp/ai-arch && bash /tmp/ai-arch/install.sh && rm -rf /tmp/ai-arch
 # 또는 로컬 사본에서
 bash <이 저장소 경로>/install.sh <프로젝트 경로>
 ```
@@ -93,7 +93,7 @@ bash <이 저장소 경로>/install.sh <프로젝트 경로>
 | `allowMainEditEnv` | ①을 끄는 환경 변수 이름 |
 | `worktreeDir` | 워커 워크트리를 만드는 곳 |
 | `cycleBranchPrefix` | 주기 브랜치 이름 앞부분 |
-| `source` | `/arch-update`가 받을 곳 (git 주소 또는 로컬 경로). 이 묶음: `https://github.com/JEoNWS/AIArchitexture.git` |
+| `source` | `/arch-update`가 받을 곳 (git 주소 또는 로컬 경로). 이 묶음: `https://github.com/JEoNWS/AI_Pipeline.git` |
 | `installed.version` | 설치기가 적는 묶음 버전 |
 
 ## `CLAUDE.md`는 세 칸
