@@ -1,0 +1,138 @@
+# AI 개발 아키텍쳐
+
+AI 코딩 에이전트로 게임을 만들 때 쓰는 개발 구조를 프로젝트에 한 번에 설치하는 묶음이다. Notion 「AI 개발 아키텍쳐 (3판)」을 Claude Code에서 돌아가는 파일로 옮겼다. 다른 묶음 없이 혼자 설치된다.
+
+> 사람은 앞(무엇을 왜 만들지)과 뒤(재미있는지)를 맡고, 가운데(구현과 검증)는 AI가 자동 게이트 아래에서 돌린다. 사람에게 묻는 것은 앞과 뒤에 모으고, 가운데에서는 답을 기다리며 멈추지 않는다.
+
+```bash
+# 설치할 프로젝트 루트에서
+rm -rf /tmp/ai-arch && git clone --depth 1 <이 저장소 주소> /tmp/ai-arch && bash /tmp/ai-arch/install.sh && rm -rf /tmp/ai-arch
+# 또는 로컬 사본에서
+bash <이 저장소 경로>/install.sh <프로젝트 경로>
+```
+
+설치한 뒤 **새 Claude Code 세션**에서 `/arch-setup`을 한 번 부른다. 저장소를 읽고 프로젝트마다 다른 값을 채우고, 모르는 것만 묻는다.
+
+## 요약
+
+| | |
+| --- | --- |
+| **무엇이 설치되나** | 스킬 4개, 에이전트 정의 4개, 역할 훅, 커밋 훅, `CLAUDE.md` 공통 규칙, 문서 틀 |
+| **어디에** | `.claude/skills`, `.claude/agents`, `.claude/hooks`, `.claude/settings.json`(hooks만 병합), `.claude/arch.json`, `CLAUDE.md`, `docs/`, git 훅 폴더 |
+| **덮어쓰지 않는 것** | `CLAUDE.md` 프로젝트 칸, `.claude/arch.json`의 값, `docs/` 아래 있던 문서, 프로젝트 고유 스킬, 원래 git 훅 |
+| **업데이트** | 같은 명령을 다시 실행하거나, Claude Code 안에서 `/arch-update` |
+| **필요한 것** | bash(Windows는 Git Bash), git, node |
+| **적용 시점** | 새 Claude Code 세션부터 |
+
+## 한 주기
+
+```text
+/arch-plan <요청>
+   ├─ 시작 전 확인 (작업 폴더 깨끗? 진행 중인 주기 없음? 게이트 명령 있음?)
+   ├─ 캐묻기 ─────────────── 여기서만 묻는다
+   ├─ 크면 → 정할 것 목록 (docs/decide/) 만들고 멈춤
+   └─ 마지막 질문: 티켓 묶음 표 → 이대로 / 조정  = 시작 승인
+                                   │
+/arch-cycle  (승인 뒤 그대로 이어서) ──── 여기서부터는 기다리지 않는다
+   ├─ cycle-NN 브랜치
+   ├─ 티켓마다: 워커 → 목표 부합 검사 → 기획이 게이트 → 저장
+   │     (워크트리 티켓은 동시에, 끝나는 순서대로 하나씩 합침)
+   ├─ 막힌 티켓만 미뤄 둠, 질문은 모음
+   ├─ 주기 끝: 코드 정리 검사, (서버·네트워크가 바뀌었으면) 보안 검사, 게이트, 빌드
+   └─ 주기 끝 보고 → 사람: 플레이테스트, 질문에 답, main에 합침
+```
+
+## 스킬
+
+| 스킬 | 언제 | 하는 일 |
+| --- | --- | --- |
+| `/arch-plan <요청>` | 새 기능, 플레이 피드백 | 캐물어 결정을 잠그고, 티켓 묶음을 승인받고, 티켓 파일을 쓰고, `arch-cycle`로 이어 간다 |
+| `/arch-cycle [cycle-NN]` | 승인된 묶음을 돌릴 때, 끊긴 주기를 이어 갈 때 | 주기 브랜치에서 티켓을 끝까지 돌리고 주기 끝 보고를 한다 |
+| `/arch-setup` | 설치 직후 한 번 | `.claude/arch.json`과 `CLAUDE.md` 프로젝트 칸을 채우고, 원래 규칙과 겹치는 곳을 정리하고, 훅이 막는지 확인한다 |
+| `/arch-update` | 묶음이 바뀌었을 때 | 최신판을 다시 설치한다 |
+
+넷 다 사람이 부를 때만 돈다 (`disable-model-invocation: true`).
+
+## 에이전트
+
+| 에이전트 | 역할 | 고칠 수 있나 |
+| --- | --- | --- |
+| 기획 (메인 세션) | 캐묻기, 티켓 배분, 게이트 직접 실행, 저장·합치기, 결정 로그, 보고 | 문서만. 코드·데이터는 훅이 막음 |
+| `worker` | 티켓 하나를 TDD로 | 예. 커밋은 워크트리 안에서만, push 금지 |
+| `verifier` | 목표 부합 검사, 티켓마다. 규칙 티켓은 깊게(변이까지), 화면·연출 티켓은 버그·규칙 위반·범위 밖만 | 아니요 (수정 도구 없음) |
+| `cleanup-reviewer` | 코드 정리 검사, 주기 끝 한 번 | 아니요 |
+| `security-reviewer` | 보안 검사, 서버·네트워크가 바뀐 주기 끝 | 아니요 |
+
+## 장치로 막는 것
+
+| 규칙 | 무엇이 막나 |
+| --- | --- |
+| ① 기획은 `plannerProtected` 폴더를 직접 고치지 않는다 (경로 없는 편집 MCP 도구도) | `.claude/hooks/role-guard.js` (PreToolUse 훅) |
+| ② 서브에이전트는 push하지 않는다 | `role-guard.js` |
+| ③ 서브에이전트는 워크트리 밖에서 커밋하지 않는다 | `role-guard.js` (`git rev-parse`로 연결된 워크트리인지 봄) |
+| ④ 누구도 `--no-verify`로 게이트를 건너뛰지 않는다 | `role-guard.js` |
+| 게이트가 실패한 코드는 커밋하지 않는다 | git `pre-commit` → `.claude/hooks/commit-gate.js` |
+| 검사 에이전트는 고치지 않는다 | 에이전트 정의의 `tools` |
+
+- 메인 세션과 서브에이전트는 훅 입력의 `agent_id`로 가른다.
+- 사람이 기획에게 직접 고치라고 하면 `ARCH_ALLOW_MAIN_EDIT=1`(이름은 `allowMainEditEnv`)로 세션을 다시 띄운다.
+- 셸 명령으로 파일을 쓰는 것은 ①이 못 막는다. 실수를 막는 장치이지 보안 경계가 아니다.
+
+## 설정 (`.claude/arch.json`)
+
+프로젝트마다 다른 값은 여기에만 둔다. 설치기는 없는 키만 더하고 값은 바꾸지 않는다.
+
+| 키 | 뜻 |
+| --- | --- |
+| `plannerProtected` | 기획이 직접 고치면 안 되는 폴더 (예: `["Assets/_Project/", "Server/", "GameData/"]`) |
+| `gate.paths` | 이 아래가 바뀐 커밋만 게이트를 돈다 |
+| `gate.commands` | 커밋 훅이 순서대로 돌리는 명령. 비어 있으면 경고만 하고 통과 |
+| `review.cleanupAtCycleEnd` | 주기 끝 코드 정리 검사 (기본 true) |
+| `review.securityPaths` | 이 아래가 바뀐 주기 끝에 보안 검사 |
+| `blockedEditTools` | 메인 세션에서 통째로 막는 MCP 도구 이름 (정규식) |
+| `allowMainEditEnv` | ①을 끄는 환경 변수 이름 |
+| `worktreeDir` | 워커 워크트리를 만드는 곳 |
+| `cycleBranchPrefix` | 주기 브랜치 이름 앞부분 |
+| `source` | `/arch-update`가 받을 곳 (git 주소 또는 로컬 경로) |
+| `installed.version` | 설치기가 적는 묶음 버전 |
+
+## `CLAUDE.md`는 세 칸
+
+```text
+# <프로젝트> — 에이전트 규칙        ← 프로젝트 칸: /arch-setup 이 채움, 설치기가 건드리지 않음
+  무엇을 만드나 · 현재 단계 · 읽을 문서 · 게이트 명령 · 레인과 폴더 · 코드 규칙 · 규칙표
+<!-- arch:common:start -->          ← 공통 구간: 설치할 때마다 다시 씀
+  사람의 자리 · 주기 · 에이전트 나누기 · TDD · 디버깅 · 게이트 원칙 · 문서 · 규칙표(공통)
+<!-- arch:common:end -->
+<!-- arch:unity:start -->           ← 유니티 덧붙임: ProjectSettings/ProjectVersion.txt 가 있으면
+  에디터와 레인 · 공용 설정 · 엔진 코드 규칙 · 배치 모드 게이트 예
+<!-- arch:unity:end -->
+```
+
+이미 `CLAUDE.md`가 있는 프로젝트는 공통 구간이 **끝에 덧붙는다.** 원래 규칙과 같은 말은 `/arch-setup`이 찾아서 지울지 묻는다.
+
+## 이미 쓰던 프로젝트에 설치할 때 (OpenSea, Boxing처럼)
+
+- 같은 이름의 에이전트 정의(`worker`, `verifier`)와 역할 훅은 공통판으로 바뀐다. 원래 내용은 git 기록에 남는다.
+- **`/arch-setup` 전까지는 원래 역할 훅이 막던 폴더가 막히지 않는다** (유니티 프로젝트는 `Assets/_Project/`만 기본으로 막는다). 설치하고 바로 `/arch-setup`을 부른다.
+- 원래 `pre-commit`은 `pre-commit.project`로 옮겨져 먼저 돈다. 원래 훅이 빌드·테스트를 돌리고 있었다면 `/arch-setup`이 `gate.commands`로 옮길지 묻는다.
+- `core.hooksPath`가 없던 저장소는 `.githooks`로 정하고, `.git/hooks`에 있던 훅(Git LFS 등)을 그 폴더로 복사한다.
+
+## 문서 틀 (없을 때만 만든다)
+
+| 파일 | 내용 |
+| --- | --- |
+| `docs/core-fun.md` | 한 줄 재미, 결정 사항, 튜닝 기준, 아직 정하지 않은 것, 안 할 것. 사람만 고친다 |
+| `docs/decision-log.md` | 결정과 미뤄 둔 티켓. 결정은 여기 한 곳에만 |
+| `docs/tests.md` | 테스트가 무엇을 지키는지 |
+| `docs/tickets/README.md`, `TEMPLATE.md` | 티켓 목록과 양식 (종류: 규칙 / 화면·연출 / 섞임) |
+
+## 개발
+
+```bash
+bash tests/install.sh   # 임시 저장소에 설치·재설치하고, 훅이 막고 통과시키는지 확인
+```
+
+- 버전은 `VERSION` (3판 = 3.x).
+- 첫 판은 Claude Code만 지원한다. Codex 같은 다른 도구는 「도구 호출 직전 훅 + 호출한 쪽 구분 + 역할별 도구 제한」이 있으면 같은 구조로 더할 수 있다.
+- 아직 없는 것: 「목표 부합 검사를 거쳐야 저장」을 훅으로 강제하기(서브에이전트가 끝날 때 도는 훅에 무엇이 들어오는지 먼저 확인 필요), 재미 기준을 측정 테스트로 만드는 스킬, 반복 실수를 구조로 막는 스킬.

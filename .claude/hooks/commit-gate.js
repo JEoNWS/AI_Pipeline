@@ -1,0 +1,56 @@
+// 커밋 게이트 — git pre-commit 훅이 부른다 (AI 개발 아키텍쳐 3판 4.3.4, 부록 F)
+//
+// 스테이지한 파일 중 하나라도 설정의 gate.paths 아래에 있으면 gate.commands 를 순서대로 돌린다.
+// 하나라도 실패하면 커밋하지 않는다. 문서만 바뀐 커밋은 건너뛴다.
+// 설정: .claude/arch.json. gate.commands 가 비어 있으면 경고만 하고 통과시킨다 (설정 전).
+// 한계: 스테이지한 내용이 아니라 작업 폴더 전체를 빌드·테스트한다.
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const { execFileSync, spawnSync } = require('child_process');
+
+function git(args) {
+  return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+}
+
+const top = git(['rev-parse', '--show-toplevel']);
+const commonRoot = path.resolve(top, git(['rev-parse', '--git-common-dir']), '..');
+
+function readConfig() {
+  for (const root of [top, commonRoot]) {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(root, '.claude', 'arch.json'), 'utf8'));
+    } catch { /* 다음 후보 */ }
+  }
+  return null;
+}
+
+const cfg = readConfig();
+if (!cfg || !cfg.gate) process.exit(0);
+
+const paths = Array.isArray(cfg.gate.paths) ? cfg.gate.paths : [];
+const commands = Array.isArray(cfg.gate.commands) ? cfg.gate.commands : [];
+
+const staged = git(['diff', '--cached', '--name-only', '--diff-filter=ACMRD']).split(/\r?\n/).filter(Boolean);
+const hit = staged.find((f) => paths.some((p) => f === p.replace(/\/$/, '') || f.startsWith(p.endsWith('/') ? p : `${p}/`)));
+if (!hit) process.exit(0);
+
+if (commands.length === 0) {
+  process.stderr.write('[커밋 게이트] gate.commands 가 비어 있어 게이트를 돌리지 않았습니다. '
+    + '/arch-setup 으로 .claude/arch.json 을 채우세요.\n');
+  process.exit(0);
+}
+
+process.stderr.write(`[커밋 게이트] ${hit} 등 코드·데이터 변경 → 게이트 ${commands.length}개 실행\n`);
+for (const c of commands) {
+  process.stderr.write(`[커밋 게이트] $ ${c}\n`);
+  const r = spawnSync(c, { cwd: top, shell: true, stdio: ['ignore', process.stderr, process.stderr] });
+  if (r.status !== 0) {
+    process.stderr.write(`[커밋 게이트] 실패 (종료 코드 ${r.status}) → 커밋하지 않았습니다. `
+      + '테스트나 기준을 약하게 고쳐 통과시키지 말고, 원인을 고치거나 그 티켓을 미뤄 두고 보고하세요.\n');
+    process.exit(1);
+  }
+}
+process.stderr.write('[커밋 게이트] 통과\n');
+process.exit(0);

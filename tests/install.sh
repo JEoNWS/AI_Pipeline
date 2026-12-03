@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# AI 개발 아키텍쳐 설치기와 훅을 검증한다.
+#   bash tests/install.sh
+# 확인하는 것:
+#   - 설치·재설치가 프로젝트 것(CLAUDE.md 프로젝트 칸, arch.json 값, docs 문서, 기존 설정·훅)을 지키는가
+#   - 역할 훅이 ①~④를 막고, 막지 말아야 할 것은 통과시키는가
+#   - 커밋 훅이 게이트 실패를 막고, 문서만 바뀐 커밋은 통과시키며, 원래 훅을 먼저 돌리는가
+#   - 유니티 프로젝트에 유니티 덧붙임이 들어가는가
+
+set -uo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+# Windows(Git Bash)에서는 node 가 읽는 JSON 안의 경로를 D:/... 형식으로 넣어야 한다.
+winpath() { (cd "$1" && (pwd -W 2>/dev/null || pwd)); }
+
+pass=0
+fail=0
+ok() { pass=$((pass + 1)); echo "  ok   $1"; }
+no() { fail=$((fail + 1)); echo "  FAIL $1" >&2; }
+check() { if eval "$2"; then ok "$1"; else no "$1"; fi; }
+
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid
+export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
+
+# ---------------------------------------------------------------- 준비: 이미 쓰던 프로젝트
+dest="$work/project"
+mkdir -p "$dest/.claude" "$dest/docs" "$dest/src" "$dest/.claude/skills/local-skill"
+git -C "$dest" init -q -b main
+cat > "$dest/CLAUDE.md" <<'EOF'
+# 내 게임 — 에이전트 규칙
+
+프로젝트 고유 규칙 한 줄.
+EOF
+printf '# 결정 로그\n\n### [1] 지우면 안 되는 결정\n' > "$dest/docs/decision-log.md"
+printf '{"permissions":{"allow":["Bash(git status:*)"]},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo keep"}]}]}}' > "$dest/.claude/settings.json"
+printf -- '---\nname: local-skill\ndescription: keep\n---\n' > "$dest/.claude/skills/local-skill/SKILL.md"
+# Git LFS 같은 원래 훅
+printf '#!/bin/sh\necho ran > "$(git rev-parse --show-toplevel)/.old-hook-ran"\n' > "$dest/.git/hooks/pre-commit"
+chmod +x "$dest/.git/hooks/pre-commit"
+echo 'int x = 1;' > "$dest/src/a.c"
+git -C "$dest" add -A && git -C "$dest" commit -q -m init
+
+echo "설치 (두 번)"
+bash "$repo_root/install.sh" "$dest" > "$work/install1.log" 2>&1 || { cat "$work/install1.log"; no "첫 설치 종료 코드 0"; }
+bash "$repo_root/install.sh" "$dest" > "$work/install2.log" 2>&1 || { cat "$work/install2.log"; no "재설치 종료 코드 0"; }
+
+for s in "$repo_root"/.claude/skills/*/; do
+  n="$(basename "$s")"
+  check "스킬 $n 설치본이 원본과 같음" "diff -rq '$s' '$dest/.claude/skills/$n' >/dev/null"
+done
+check "프로젝트 고유 스킬이 남음" "[ -f '$dest/.claude/skills/local-skill/SKILL.md' ]"
+for a in worker verifier cleanup-reviewer security-reviewer; do
+  check "에이전트 $a 설치" "[ -f '$dest/.claude/agents/$a.md' ]"
+done
+for a in verifier cleanup-reviewer security-reviewer; do
+  check "검사 에이전트 $a 에 수정 도구 없음" "grep -q '^tools: Read, Grep, Glob, Bash$' '$dest/.claude/agents/$a.md'"
+done
+check "settings.json 의 permissions 가 남음" "grep -q 'Bash(git status:\*)' '$dest/.claude/settings.json'"
+check "settings.json 의 원래 훅이 남음" "grep -q 'echo keep' '$dest/.claude/settings.json'"
+check "역할 훅이 한 번만 들어감" "[ \$(grep -c 'role-guard.js' '$dest/.claude/settings.json') -eq 1 ]"
+check "arch.json 에 설치 버전" "grep -q \"\\\"version\\\": \\\"\$(cat '$repo_root/VERSION')\\\"\" '$dest/.claude/arch.json'"
+check "CLAUDE.md 원래 내용이 남음" "grep -q '프로젝트 고유 규칙 한 줄' '$dest/CLAUDE.md'"
+check "CLAUDE.md 공통 구간이 한 번만" "[ \$(grep -c 'arch:common:start' '$dest/CLAUDE.md') -eq 1 ]"
+check "유니티가 아니면 유니티 구간 없음" "! grep -q 'arch:unity:start' '$dest/CLAUDE.md'"
+check "있던 결정 로그를 덮어쓰지 않음" "grep -q '지우면 안 되는 결정' '$dest/docs/decision-log.md'"
+for d in core-fun.md tests.md tickets/README.md tickets/TEMPLATE.md; do
+  check "문서 틀 docs/$d 생김" "[ -f '$dest/docs/$d' ]"
+done
+check "core.hooksPath = .githooks" "[ \"\$(git -C '$dest' config core.hooksPath)\" = .githooks ]"
+check "원래 훅이 pre-commit.project 로" "grep -q 'old-hook-ran' '$dest/.githooks/pre-commit.project'"
+check "커밋 게이트 훅 설치" "grep -q 'arch-commit-gate' '$dest/.githooks/pre-commit'"
+
+echo "재설치가 프로젝트 값을 지키는가"
+node -e "
+const fs=require('fs');const p=process.argv[1];const c=JSON.parse(fs.readFileSync(p,'utf8'));
+c.plannerProtected=['src/'];c.gate.paths=['src/'];c.gate.commands=['node -e \"process.exit(1)\"'];c.source='keep-me';
+fs.writeFileSync(p,JSON.stringify(c,null,2));" "$(winpath "$dest")/.claude/arch.json"
+# 옛 판 공통 구간을 흉내 낸다
+node -e "
+const fs=require('fs');const p=process.argv[1];let t=fs.readFileSync(p,'utf8');
+t=t.replace('## 공통 규칙 (AI 개발 아키텍쳐)','## 옛 공통 규칙');fs.writeFileSync(p,t);" "$(winpath "$dest")/CLAUDE.md"
+echo '프로젝트 칸에 더한 줄' >> "$dest/CLAUDE.md.tmp" && rm -f "$dest/CLAUDE.md.tmp"
+bash "$repo_root/install.sh" "$dest" > "$work/install3.log" 2>&1 || no "세 번째 설치 종료 코드 0"
+check "plannerProtected 가 남음" "grep -q '\"src/\"' '$dest/.claude/arch.json'"
+check "source 가 남음" "grep -q 'keep-me' '$dest/.claude/arch.json'"
+check "옛 공통 구간이 새 판으로 바뀜" "! grep -q '옛 공통 규칙' '$dest/CLAUDE.md' && grep -q '## 공통 규칙 (AI 개발 아키텍쳐)' '$dest/CLAUDE.md'"
+check "그래도 원래 내용은 남음" "grep -q '프로젝트 고유 규칙 한 줄' '$dest/CLAUDE.md'"
+
+# ---------------------------------------------------------------- 역할 훅
+echo "역할 훅"
+root="$(winpath "$dest")"
+guard() { printf '%s' "$1" | CLAUDE_PROJECT_DIR="$root" node "$dest/.claude/hooks/role-guard.js"; }
+denied() { guard "$1" | grep -q '"permissionDecision":"deny"'; }
+check "① 메인 세션의 보호 폴더 쓰기 거부" "denied '{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$root/src/b.c\"},\"cwd\":\"$root\"}'"
+check "① 상대 경로도 거부" "denied '{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"src/b.c\"},\"cwd\":\"$root\"}'"
+check "① 메인 세션의 문서 쓰기는 통과" "! denied '{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$root/docs/x.md\"},\"cwd\":\"$root\"}'"
+check "① 이름만 비슷한 폴더(srcx/)는 통과" "! denied '{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$root/srcx/b.c\"},\"cwd\":\"$root\"}'"
+check "① 서브에이전트의 보호 폴더 쓰기는 통과" "! denied '{\"agent_id\":\"a1\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$root/src/b.c\"},\"cwd\":\"$root\"}'"
+check "① 예외 스위치를 켜면 통과" "! (printf '%s' '{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$root/src/b.c\"},\"cwd\":\"$root\"}' | ARCH_ALLOW_MAIN_EDIT=1 CLAUDE_PROJECT_DIR=\"$root\" node '$dest/.claude/hooks/role-guard.js' | grep -q deny)"
+check "① 메인 세션의 경로 없는 편집 MCP 도구 거부" "denied '{\"tool_name\":\"mcp__serena__replace_symbol_body\",\"tool_input\":{},\"cwd\":\"$root\"}'"
+check "① 읽기 MCP 도구는 통과" "! denied '{\"tool_name\":\"mcp__serena__find_symbol\",\"tool_input\":{},\"cwd\":\"$root\"}'"
+if [ "$(uname -s | cut -c1-5)" = "MINGW" ] || [ "$(uname -s | cut -c1-4)" = "MSYS" ]; then
+  # D:/a/b → /d/a/b (mktemp 의 /tmp/... 는 드라이브 형식이 아니라서 직접 만든다)
+  gb="/$(printf '%s' "${root%%:*}" | tr 'A-Z' 'a-z')${root#*:}"
+  check "① Git Bash 형식 경로(/d/...)도 거부" "denied '{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$gb/src/b.c\"},\"cwd\":\"$root\"}'"
+fi
+check "② 서브에이전트 push 거부" "denied '{\"agent_id\":\"a1\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git push origin cycle-01\"},\"cwd\":\"$root\"}'"
+check "③ 서브에이전트가 메인 작업 폴더에서 commit 거부" "denied '{\"agent_id\":\"a1\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git commit -m x\"},\"cwd\":\"$root\"}'"
+git -C "$dest" worktree add -q "$dest/.claude/worktrees/t1" -b cycle-01-T01 >/dev/null 2>&1
+wt="$(winpath "$dest/.claude/worktrees/t1")"
+check "③ 서브에이전트가 워크트리 안에서 commit 은 통과" "! denied '{\"agent_id\":\"a1\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git commit -m x\"},\"cwd\":\"$wt\"}'"
+check "③ 메인 세션 commit 은 통과" "! denied '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git commit -m x\"},\"cwd\":\"$root\"}'"
+check "④ --no-verify 거부 (메인)" "denied '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git commit --no-verify -m x\"},\"cwd\":\"$root\"}'"
+check "④ -n 거부 (서브에이전트, 워크트리 안이어도)" "denied '{\"agent_id\":\"a1\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git commit -n -m x\"},\"cwd\":\"$wt\"}'"
+check "git status 같은 명령은 통과" "! denied '{\"agent_id\":\"a1\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git status\"},\"cwd\":\"$root\"}'"
+check "깨진 입력이면 아무것도 안 막음" "[ -z \"\$(printf 'not json' | node '$dest/.claude/hooks/role-guard.js')\" ]"
+git -C "$dest" worktree remove --force "$dest/.claude/worktrees/t1" >/dev/null 2>&1
+
+# ---------------------------------------------------------------- 커밋 훅
+echo "커밋 훅"
+git -C "$dest" add -A >/dev/null 2>&1 && git -C "$dest" -c core.hooksPath=/dev/null commit -q -m "설치" >/dev/null 2>&1
+rm -f "$dest/.old-hook-ran"
+echo 'int y = 2;' > "$dest/src/b.c"
+git -C "$dest" add src/b.c
+check "게이트가 실패하면 코드 커밋 거부" "! git -C '$dest' commit -q -m code >/dev/null 2>&1"
+check "원래 훅이 먼저 돌았음" "[ -f '$dest/.old-hook-ran' ]"
+git -C "$dest" reset -q
+echo '메모' > "$dest/docs/note.md"
+git -C "$dest" add docs/note.md
+check "문서만 바뀐 커밋은 통과" "git -C '$dest' commit -q -m docs >/dev/null 2>&1"
+node -e "
+const fs=require('fs');const p=process.argv[1];const c=JSON.parse(fs.readFileSync(p,'utf8'));
+c.gate.commands=['node -e \"process.exit(0)\"'];fs.writeFileSync(p,JSON.stringify(c,null,2));" "$root/.claude/arch.json"
+git -C "$dest" add src/b.c .claude/arch.json
+check "게이트가 통과하면 코드 커밋 통과" "git -C '$dest' commit -q -m code >/dev/null 2>&1"
+
+# ---------------------------------------------------------------- 유니티
+echo "유니티 프로젝트"
+u="$work/unity"
+mkdir -p "$u/ProjectSettings" "$u/Assets/_Project"
+echo 'm_EditorVersion: 6000.4.0f1' > "$u/ProjectSettings/ProjectVersion.txt"
+git -C "$u" init -q -b main
+bash "$repo_root/install.sh" "$u" > "$work/install-u.log" 2>&1 || { cat "$work/install-u.log"; no "유니티 설치 종료 코드 0"; }
+check "CLAUDE.md 새로 만듦 (프로젝트 칸 틀)" "grep -q '<프로젝트 이름>' '$u/CLAUDE.md'"
+check "유니티 구간이 공통 구간 뒤에" "node -e \"const t=require('fs').readFileSync(process.argv[1],'utf8');process.exit(t.indexOf('arch:common:end')<t.indexOf('arch:unity:start')?0:1)\" '$(winpath "$u")/CLAUDE.md'"
+check "유니티 기본 보호 폴더" "grep -q 'Assets/_Project/' '$u/.claude/arch.json'"
+bash "$repo_root/install.sh" "$u" > /dev/null 2>&1
+check "재설치해도 유니티 구간 한 번만" "[ \$(grep -c 'arch:unity:start' '$u/CLAUDE.md') -eq 1 ]"
+
+# ---------------------------------------------------------------- 거부
+echo "거부"
+check "묶음 저장소 자신에게는 설치하지 않음" "! bash '$repo_root/install.sh' '$repo_root' >/dev/null 2>&1"
+
+echo
+echo "통과 $pass, 실패 $fail"
+[ "$fail" -eq 0 ]

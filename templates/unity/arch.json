@@ -1,0 +1,7 @@
+{
+  "plannerProtected": ["Assets/_Project/"],
+  "blockedEditTools": "^mcp__(serena__(replace_|insert_|rename_symbol|safe_delete_symbol)|rider__(apply_patch|create_new_file|rename_refactoring|safe_delete|extract_|change_api_signature|move_type_to_namespace|reformat_file|reorganize_namespaces)|[^_]*unity[^_]*__(asset_write_text|script_create|script_update|script_edit|script_delete|asset_create|asset_delete))",
+  "gate": {
+    "paths": ["Assets/", "Packages/", "ProjectSettings/"]
+  }
+}

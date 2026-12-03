@@ -1,0 +1,88 @@
+---
+name: arch-setup
+description: AI 개발 아키텍쳐를 설치한 뒤 한 번, 저장소를 읽어 .claude/arch.json(기획이 못 고칠 폴더, 게이트 명령, 보안 검사 범위)과 CLAUDE.md 프로젝트 칸을 채우고, 원래 있던 CLAUDE.md 규칙과 공통 규칙이 겹치는 곳을 정리하고, 역할 훅·커밋 훅이 실제로 막는지 확인한다. 모르는 것만 사람에게 묻는다. 사람이 /arch-setup 을 부를 때만 실행한다.
+disable-model-invocation: true
+---
+
+# arch-setup — 이 프로젝트에 맞추기
+
+설치 스크립트는 프로젝트를 모른다. 이 스킬이 저장소를 읽고 프로젝트마다 다른 값을 채운다. **저장소에서 알 수 있는 것은 묻지 않는다.** 사람에게는 결정만 묻는다 (한 번에 하나, 추천안과 이유).
+
+이 스킬은 설정 파일과 문서만 고친다. 코드·데이터는 고치지 않는다.
+
+## 1. 읽기
+
+- `CLAUDE.md` 전체 (프로젝트 칸, `<!-- arch:common:start -->` 구간, 있으면 `<!-- arch:unity:start -->` 구간)
+- `.claude/arch.json`
+- 저장소 구조: 최상위 폴더, 솔루션·프로젝트 파일(`*.sln`, `*.csproj`, `package.json`, `Cargo.toml`, `go.mod` 등), 테스트 폴더, 데이터 폴더(`*.json`, ScriptableObject 등), CI 설정, 기존 git 훅(`git config core.hooksPath`, `.githooks/`, `.git/hooks/`), 엔진 표시(`ProjectSettings/ProjectVersion.txt`, `project.godot`, `*.uproject`)
+- 있으면 `docs/` 아래 기존 문서(핵심 재미, 결정 로그, 테스트 목록, 컨벤션, 설계 원칙)
+
+## 2. `.claude/arch.json` 채우기
+
+| 키 | 무엇 | 어떻게 정하나 |
+| --- | --- | --- |
+| `plannerProtected` | 기획 에이전트가 직접 고치면 안 되는 폴더 (게임 코드, 서버 코드, 게임 데이터) | 코드·데이터가 있는 폴더. 문서·설정·`.claude/`는 넣지 않는다 |
+| `gate.paths` | 이 아래 파일이 바뀐 커밋만 게이트를 돈다 | `plannerProtected` + 빌드에 영향을 주는 설정(패키지 목록, 프로젝트 설정) |
+| `gate.commands` | 커밋 훅이 순서대로 돌리는 명령. 실패하면 커밋 거부 | 빌드 → 단위 테스트. **엔진 에디터가 열려 있으면 실패하는 명령은 넣지 않는다** (커밋할 때마다 막힌다). 그런 게이트는 프로젝트 칸 「게이트」에만 적는다 |
+| `review.securityPaths` | 이 아래가 바뀐 주기 끝에 보안 검사 | 서버, 네트워크, 인증, 저장, 외부 입력을 받는 코드 |
+| `review.cleanupAtCycleEnd` | 주기 끝 코드 정리 검사 | 기본 true. 사람이 끄자고 한 적이 있으면(결정 로그) 따른다 |
+| `blockedEditTools` | 경로 없이 코드를 고치는 MCP 도구 (메인 세션에서 통째로 거부) | 이 프로젝트에서 쓰는 MCP 서버의 쓰기 도구 이름을 `.claude/settings*.json`, `.mcp.json`에서 찾아 정규식에 더한다 |
+| `allowMainEditEnv` | 사람이 직접 고치라고 할 때 켜는 환경 변수 | 기본 그대로. 프로젝트가 이미 쓰던 이름이 있으면 그것 |
+| `source` | 업데이트할 때 받을 곳 (git 주소 또는 로컬 경로) | 사람에게 묻는다. 모르면 비워 둔다 |
+
+**게이트 명령은 지금 직접 돌려 본다.** 실패하면 그 결과(실패 수, 종료 코드)를 보여 주고, 원래 실패하는 것인지 명령이 틀린 것인지 가린다. 테스트를 고쳐서 통과시키지 않는다.
+
+## 3. `CLAUDE.md` 프로젝트 칸 채우기
+
+`<!-- arch:common:start -->` 위쪽의 `<...>` 자리를 채운다. 이미 프로젝트 내용이 있으면 그것을 살린다.
+
+- 무엇을 만드는 게임인지, 엔진·서버, 지금 단계(도입 레벨 0~3)
+- 읽을 문서 (실제로 있는 경로)
+- 게이트: `gate.commands` + 커밋 훅에 넣지 않은 게이트(에디터 컴파일, 배치 테스트, 금지 API 검색 등)
+- 레인과 폴더: 규칙 티켓으로 볼 폴더, 화면·연출 티켓으로 볼 폴더, 동시에 몇 명
+- 코드 규칙: 프로젝트에만 있는 것 (데이터 파일 위치, 입력 시스템, 엔진 설정)
+- 규칙표 (프로젝트 줄): 규칙마다 무엇이 막는지
+
+## 4. 원래 있던 규칙과 겹치는 곳 정리
+
+원래 `CLAUDE.md`가 있던 프로젝트는 설치기가 공통 블록을 **끝에 덧붙였다.** 그래서 같은 규칙이 두 번 있을 수 있다 (승인, TDD, 디버깅, 게이트 원칙, 에이전트 나누기).
+
+1. 원래 규칙 중 공통 블록과 **같은 말**인 것 목록을 만든다.
+2. 원래 규칙 중 공통 블록과 **다른 말**인 것(예: 「레벨 1에서는 워커가 직렬」, 「코드 정리 검사는 지금 안 함」, 프로젝트 이름이 박힌 환경 변수)을 따로 목록으로 만든다. 이것은 그 프로젝트에서 사람이 정한 것일 수 있다.
+3. 사람에게 두 목록을 보여 준다. 같은 말은 지울지, 다른 말은 프로젝트 칸에 남길지(공통보다 우선) / 공통을 따를지 묻는다. **답을 받기 전에는 지우지 않는다.**
+4. 원래 규칙에 적힌 결정 로그 번호는 남긴다 (그 프로젝트에는 기록이 있다).
+
+원래 있던 장치도 본다.
+- **원래 커밋 훅**: 설치기가 원래 `pre-commit`을 `pre-commit.project`로 옮겨 먼저 돌게 했다. 그 훅이 빌드·테스트 게이트를 돌리고 있었다면, 그 명령을 `gate.commands`로 옮기고 `pre-commit.project`에서 그 부분을 뺄지 묻는다 (안 그러면 게이트가 두 번 돈다). Git LFS 같은 다른 일은 그대로 둔다.
+- **원래 역할 훅**: 설치기가 같은 이름의 `role-guard.js`를 공통판으로 바꿨다. 원래 훅이 막던 폴더(`git show HEAD:.claude/hooks/role-guard.js`)를 `plannerProtected`에 빠짐없이 옮긴다. 원래 예외 스위치 이름(예: `<프로젝트>_ALLOW_MAIN_EDIT`)을 `CLAUDE.md`나 사람이 쓰고 있었다면 `allowMainEditEnv`를 그 이름으로 둔다. **채우기 전까지는 원래 막던 폴더가 막히지 않으므로** 이 일을 가장 먼저 한다.
+
+기존 에이전트 정의(`.claude/agents/worker.md`, `verifier.md`)는 설치기가 공통판으로 바꿨다. 원래 정의에 프로젝트만의 지시가 있었다면(git 기록에서 `git show HEAD:.claude/agents/worker.md`로 본다) 그 내용을 프로젝트 칸 「코드 규칙」이나 「게이트」로 옮길지 묻는다.
+
+## 5. 장치가 실제로 막는지 확인 (3판 4.3.2 「증명」)
+
+훅 스크립트에 가짜 입력을 넣어 본다. 결과를 표로 보고한다.
+
+```bash
+root="$PWD"
+guard() { printf '%s' "$1" | CLAUDE_PROJECT_DIR="$root" node .claude/hooks/role-guard.js; echo " → 종료 $?"; }
+# ① 메인 세션이 보호 폴더 파일을 쓰려 함 → deny 가 나와야 함
+guard '{"tool_name":"Write","tool_input":{"file_path":"<plannerProtected 첫 폴더>/x.txt"},"cwd":"'"$root"'"}'
+# ① 서브에이전트는 같은 쓰기 → 아무것도 안 나와야 함
+guard '{"agent_id":"a1","tool_name":"Write","tool_input":{"file_path":"<같은 경로>"},"cwd":"'"$root"'"}'
+# ② 서브에이전트 push → deny
+guard '{"agent_id":"a1","tool_name":"Bash","tool_input":{"command":"git push"},"cwd":"'"$root"'"}'
+# ③ 서브에이전트가 메인 작업 폴더에서 commit → deny
+guard '{"agent_id":"a1","tool_name":"Bash","tool_input":{"command":"git commit -m x"},"cwd":"'"$root"'"}'
+# ④ 누구든 --no-verify → deny
+guard '{"tool_name":"Bash","tool_input":{"command":"git commit --no-verify -m x"},"cwd":"'"$root"'"}'
+```
+
+- 커밋 훅: `git config core.hooksPath`가 가리키는 폴더에 `pre-commit`이 있고 `arch-commit-gate` 표시가 있는지. 원래 있던 훅은 `pre-commit.project`로 옮겨져 먼저 도는지.
+- 검사 에이전트 정의 셋(`verifier`, `cleanup-reviewer`, `security-reviewer`)의 `tools`에 수정 도구가 없는지.
+- 훅 설정은 **새 세션부터** 적용된다. 사람에게 새 세션에서 「메인 세션에게 보호 폴더 파일을 쓰라고 해 보기」를 한 번 해 보라고 권한다.
+
+## 6. 마무리
+
+- 바꾼 파일(`.claude/arch.json`, `CLAUDE.md`)을 보여 주고, 사람이 괜찮다고 하면 커밋한다 (`빌드: AI 개발 아키텍쳐 설치와 설정`). 설치기가 더한 파일(`.claude/`, 훅 폴더, `docs/` 틀)도 함께.
+- 결정 로그에 적는다: 설치한 묶음 버전(설치기가 `.claude/arch.json`의 `installed`에 남긴 값), 채운 설정과 이유, 사람이 고른 것.
+- 다음 일은 `/arch-plan <요청>`이라고 알려 준다.

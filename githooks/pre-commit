@@ -1,0 +1,17 @@
+#!/bin/sh
+# arch-commit-gate — AI 개발 아키텍쳐 커밋 게이트 (설치: AIArchitexture install.sh)
+# 이 프로젝트에 원래 있던 pre-commit 은 pre-commit.project 로 옮겨 두고 먼저 돌린다.
+here="$(cd "$(dirname "$0")" && pwd)"
+if [ -x "$here/pre-commit.project" ]; then
+  "$here/pre-commit.project" "$@" || exit $?
+fi
+
+top="$(git rev-parse --show-toplevel)"
+gate="$top/.claude/hooks/commit-gate.js"
+if [ ! -f "$gate" ]; then
+  # 워크트리에 아직 커밋되지 않은 설치본이면 원래 저장소의 것을 쓴다.
+  common="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
+  gate="$common/.claude/hooks/commit-gate.js"
+fi
+[ -f "$gate" ] || exit 0
+exec node "$gate"
