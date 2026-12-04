@@ -8,11 +8,24 @@
   "worktreeDir": ".claude/worktrees/",
   "gate": {
     "paths": [],
-    "commands": []
+    "commands": [],
+    "measure": {
+      "paths": [],
+      "commands": []
+    },
+    "cycleEnd": []
   },
+  "lanes": [
+    { "name": "밸런스·측정", "wip": 1 },
+    { "name": "UI·연출", "wip": 2 },
+    { "name": "콘텐츠·데이터", "wip": 1 },
+    { "name": "도구·테스트", "wip": 2 },
+    { "name": "씬·프리팹", "wip": 1 }
+  ],
   "review": {
     "cleanupAtCycleEnd": true,
-    "securityPaths": []
+    "securityPaths": [],
+    "requireVerifierBeforeSave": true
   },
   "cycleBranchPrefix": "cycle-"
 }
