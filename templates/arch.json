@@ -6,6 +6,7 @@
   "allowMainEditEnv": "ARCH_ALLOW_MAIN_EDIT",
   "blockedEditTools": "^mcp__(serena__(replace_|insert_|rename_symbol|safe_delete_symbol)|rider__(apply_patch|create_new_file|rename_refactoring|safe_delete|extract_|change_api_signature|move_type_to_namespace|reformat_file|reorganize_namespaces))",
   "worktreeDir": ".claude/worktrees/",
+  "worktreeSlots": 0,
   "gate": {
     "paths": [],
     "commands": [],
