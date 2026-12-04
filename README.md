@@ -36,8 +36,11 @@ bash <이 저장소 경로>/install.sh <프로젝트 경로>
 /arch-cycle  (승인 뒤 그대로 이어서) ──── 여기서부터는 기다리지 않는다
    ├─ cycle-NN 브랜치 (main, 또는 합치기 대기 중인 앞 주기 위에)
    ├─ 티켓마다: 워커 → 목표 부합 검사 → 기획이 게이트 → 저장
-   │     (워크트리 티켓은 동시에, 끝나는 순서대로 하나씩 합침)
+   │     (워크트리 티켓은 고정 슬롯에서 동시에: 앞 티켓이 합쳐지는 대로 띄우고,
+   │      끝난 것부터 검사도 동시에, 통과한 순서대로 하나씩 합침)
    ├─ 막힌 티켓만 미뤄 둠, 질문은 모음
+   │     (주기를 멈추는 것은 둘뿐: main·되돌릴 수 없는 일·유료 의존성이 필요할 때,
+   │      저장 없이 티켓이 2번 연속 미뤄졌을 때 → 바로 보고)
    ├─ 주기 끝: 코드 정리 검사, (서버·네트워크가 바뀌었으면) 보안 검사, 게이트, 빌드
    └─ 주기 끝 보고를 cycle-NN.md에 커밋 = 합치기 대기
          → 사람: 플레이테스트, 질문에 답, main에 합침
@@ -102,7 +105,8 @@ bash <이 저장소 경로>/install.sh <프로젝트 경로>
 | `review.requireVerifierBeforeSave` | ⑤를 켜고 끈다 (기본 true) |
 | `blockedEditTools` | 메인 세션에서 통째로 막는 MCP 도구 이름 (정규식) |
 | `allowMainEditEnv` | ①을 끄는 환경 변수 이름 |
-| `worktreeDir` | 워커 워크트리를 만드는 곳 |
+| `worktreeDir` | 워커 워크트리 슬롯(`slot-1`, `slot-2`, …)을 두는 곳. 슬롯은 티켓마다 지우지 않고 다시 써서 빌드 캐시가 남는다 |
+| `worktreeSlots` | 슬롯 수 상한. 0이면 `lanes`의 `wip` 합 |
 | `cycleBranchPrefix` | 주기 브랜치 이름 앞부분 |
 | `source` | `/arch-update`가 받을 곳 (git 주소 또는 로컬 경로). 이 묶음: `https://github.com/JEoNWS/AI_Pipeline.git` |
 | `installed.version` | 설치기가 적는 묶음 버전 |

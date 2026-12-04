@@ -1,6 +1,7 @@
 // 목표 부합 검사 기록 — Claude Code SubagentStop 훅 (AI 개발 아키텍쳐 3판 4.4, 4.3.4)
 //
-// verifier 서브에이전트가 끝날 때 보고 첫 줄(「판정 통과 · 깊이 규칙 · 대상 cycle-05-T03」)을 읽어,
+// verifier 서브에이전트가 끝날 때 보고 첫 줄(「판정 통과 · 깊이 규칙 · 대상 cycle-05-T03」)을 읽어
+// (마지막 글에 없으면 서브에이전트 기록의 SubagentHandback 보고에서),
 // 검사한 브랜치(대상)마다 「통과」면 그 시각을 남기고 「지적 있음」이면 지운다.
 // 대상이 없으면 메인 세션의 지금 브랜치(한 명씩 일할 때의 cycle-NN)로 본다.
 // role-guard.js ⑤ 가 주기 브랜치에 코드·데이터를 저장(커밋·워커 브랜치 합치기)할 때 이 기록을 본다.
@@ -16,6 +17,30 @@ const { execFileSync } = require('child_process');
 function firstLine(text) {
   const line = String(text || '').split(/\r?\n/).find((l) => l.trim()) || '';
   return line.replace(/[*#_`>]/g, '').trim();
+}
+
+// 보고가 SubagentHandback 도구로 오면 last_assistant_message 는 빈 글이다 (마지막 메시지가 도구 호출뿐).
+// 그때는 서브에이전트 기록(agent_transcript_path, jsonl)을 처음부터 읽어,
+// SubagentHandback 의 input.message 와 assistant 글 가운데 첫 줄에 「판정」이 있는 마지막 것을 쓴다.
+function verdictFromTranscript(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return ''; }
+  let found = '';
+  for (const row of text.split(/\r?\n/)) {
+    if (!row.includes('판정')) continue;
+    let entry;
+    try { entry = JSON.parse(row); } catch { continue; }
+    const content = entry && entry.type === 'assistant' && entry.message && entry.message.content;
+    if (!Array.isArray(content)) continue;
+    for (const block of content) {
+      let body = '';
+      if (block && block.type === 'tool_use' && block.name === 'SubagentHandback') body = block.input && block.input.message;
+      else if (block && block.type === 'text') body = block.text;
+      const line = firstLine(body);
+      if (/판정/.test(line)) found = line;
+    }
+  }
+  return found;
 }
 
 let raw = '';
@@ -36,7 +61,10 @@ process.stdin.on('end', () => {
   }
   const dir = path.join(path.resolve(cwd, common), 'arch');
   const file = path.join(dir, 'verified.json');
-  const line = firstLine(input.last_assistant_message);
+  let line = firstLine(input.last_assistant_message);
+  if (!/판정/.test(line) && input.agent_transcript_path) {
+    line = verdictFromTranscript(input.agent_transcript_path) || line;
+  }
   const passed = /통과/.test(line) && !/지적/.test(line);
   let target = (/대상[:\s]*([^\s,·|()]+)/.exec(line) || [])[1];
   if (!target) {

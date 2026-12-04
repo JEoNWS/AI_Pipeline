@@ -87,7 +87,7 @@ check "plannerProtected 가 남음" "grep -q '\"src/\"' '$dest/.claude/arch.json
 check "source 가 남음" "grep -q 'keep-me' '$dest/.claude/arch.json'"
 check "옛 공통 구간이 새 판으로 바뀜" "! grep -q '옛 공통 규칙' '$dest/CLAUDE.md' && grep -q '## 공통 규칙 (AI 개발 아키텍쳐)' '$dest/CLAUDE.md'"
 check "그래도 원래 내용은 남음" "grep -q '프로젝트 고유 규칙 한 줄' '$dest/CLAUDE.md'"
-check "새 키(gate.measure, gate.cycleEnd, lanes)가 더해짐" "node -e \"const c=require(process.argv[1]);process.exit(c.gate.measure&&Array.isArray(c.gate.cycleEnd)&&c.lanes.length&&c.review.requireVerifierBeforeSave===true?0:1)\" '$(winpath "$dest")/.claude/arch.json'"
+check "새 키(gate.measure, gate.cycleEnd, lanes, worktreeSlots)가 더해짐" "node -e \"const c=require(process.argv[1]);process.exit(c.gate.measure&&Array.isArray(c.gate.cycleEnd)&&c.lanes.length&&c.review.requireVerifierBeforeSave===true&&c.worktreeSlots===0?0:1)\" '$(winpath "$dest")/.claude/arch.json'"
 check "검사 기록 훅(SubagentStop)이 한 번만 들어감" "[ \$(grep -c 'verify-record.js' '$dest/.claude/settings.json') -eq 1 ]"
 node -e "
 const fs=require('fs');const p=process.argv[1];const c=JSON.parse(fs.readFileSync(p,'utf8'));
@@ -188,6 +188,23 @@ check "⑤ 다른 워커 브랜치의 통과 기록으로는 합치지 못함" "
 record "$(vjson verifier '판정 **통과** · 깊이 규칙 · 대상 cycle-01-T03')"
 record "$(vjson verifier '판정 **지적 있음** · 깊이 규칙 · 대상 cycle-01-T02')"
 check "⑤ 그 브랜치가 통과했으면 합치기 통과 (다른 브랜치의 지적과 무관)" "! denied '$merge3'"
+# 보고가 SubagentHandback 도구로 오면 last_assistant_message 는 비고, 판정은 서브에이전트 기록에 있다
+hb() { # $1 = 기록 파일, $2 = 보고 글
+  node -e "
+const fs=require('fs');const [f,m]=process.argv.slice(1);
+const rows=[{type:'assistant',message:{content:[{type:'text',text:'판정 지적 있음 · 깊이 규칙 · 대상 cycle-01-T03 (중간 메모)'}]}},
+{type:'assistant',message:{content:[{type:'tool_use',name:'SubagentHandback',input:{message:m}}]}},
+{type:'user',message:{content:[{type:'tool_result',content:'delivered'}]}}];
+fs.writeFileSync(f,rows.map((r)=>JSON.stringify(r)).join('\n')+'\n');" "$1" "$2"
+}
+hbjson() { printf '{"hook_event_name":"SubagentStop","agent_type":"verifier","agent_id":"v2","cwd":"%s","last_assistant_message":"","agent_transcript_path":"%s"}' "$root" "$1"; }
+hbf="$(winpath "$work")/hb.jsonl"
+hb "$hbf" $'판정 지적 있음 · 깊이 규칙 · 대상 cycle-01-T03\n\n본문'
+record "$(hbjson "$hbf")"
+check "⑤ hand-back 보고의 「지적 있음」도 기록됨 (마지막 글이 비었을 때)" "denied '$merge3'"
+hb "$hbf" $'판정 **통과** · 깊이 규칙 · 대상 cycle-01-T03\n\n본문'
+record "$(hbjson "$hbf")"
+check "⑤ hand-back 보고의 「통과」도 기록됨 (서브에이전트 기록에서 읽음)" "! denied '$merge3'"
 check "⑤ 합치기 되돌리기(--abort)는 통과" "! denied '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git merge --abort\"},\"cwd\":\"$root\"}'"
 node -e "
 const fs=require('fs');const p=process.argv[1];const c=JSON.parse(fs.readFileSync(p,'utf8'));
