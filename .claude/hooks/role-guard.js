@@ -87,48 +87,63 @@ function gitOut(args, cwd) {
   }
 }
 
-const underAny = (f, dirs) => dirs.some((d) => f === d.replace(/\/$/, '') || f.startsWith(d.endsWith('/') ? d : `${d}/`));
+// 폴더가 속한 저장소의 git 공통 폴더(절대 경로), 저장소가 아니면 null.
+function commonDir(cwd) {
+  const out = gitOut(['rev-parse', '--git-common-dir'], cwd);
+  if (!out) return null;
+  const abs = path.resolve(normalize(cwd), out.trim());
+  return process.platform === 'win32' ? abs.toLowerCase() : abs;
+}
+
+const underAny =(f, dirs) => dirs.some((d) => f === d.replace(/\/$/, '') || f.startsWith(d.endsWith('/') ? d : `${d}/`));
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // 셸 명령을 단순하게 단어로 나눈다: 따옴표와 \ 를 풀고, && || ; | & 줄바꿈에서 끊는다.
-// 단어에 $ ` 가 풀리지 않은 채 남으면(변수·명령 치환) 그 단어는 null.
+// 풀어야 할 $ 와 ` 는 그대로 두고, 글자 그대로인 $(작은따옴표 안, \$)는 LIT 로 바꿔 둔다 (expand 가 되돌린다).
+const LIT = '\u0000';
 function splitCommand(cmd) {
   const segs = [];
   let words = [];
   let w = '';
   let has = false;
-  let dyn = false;
-  const endWord = () => {
-    if (has) words.push(dyn ? null : w);
-    w = ''; has = false; dyn = false;
-  };
+  const endWord = () => { if (has) words.push(w); w = ''; has = false; };
   const endSeg = () => { endWord(); if (words.length) segs.push(words); words = []; };
   for (let i = 0; i < cmd.length; i++) {
     const c = cmd[i];
     if (c === "'") {
       const j = cmd.indexOf("'", i + 1);
       const k = j < 0 ? cmd.length : j;
-      w += cmd.slice(i + 1, k); has = true; i = k;
+      w += cmd.slice(i + 1, k).split('$').join(LIT); has = true; i = k;
     } else if (c === '"') {
       has = true;
       for (i++; i < cmd.length && cmd[i] !== '"'; i++) {
-        if (cmd[i] === '\\' && '"\\$`'.includes(cmd[i + 1])) { w += cmd[++i]; continue; }
-        if (cmd[i] === '$' || cmd[i] === '`') dyn = true;
+        if (cmd[i] === '\\' && '"\\$`'.includes(cmd[i + 1])) { i++; w += cmd[i] === '$' ? LIT : cmd[i]; continue; }
         w += cmd[i];
       }
     } else if (c === '\\') {
-      if (cmd[i + 1] === '\n') i++; else { w += cmd[i + 1] || ''; has = true; i++; }
+      if (cmd[i + 1] === '\n') i++; else { i++; w += cmd[i] === '$' ? LIT : (cmd[i] || ''); has = true; }
     } else if (c === ' ' || c === '\t') {
       endWord();
     } else if ('&|;\n()'.includes(c)) {
       endSeg();
     } else {
-      if (c === '$' || c === '`') dyn = true;
       w += c; has = true;
     }
   }
   endSeg();
   return segs;
+}
+
+// 단어 안의 $NAME, ${NAME} 를 같은 명령 앞쪽에서 NAME=값 으로 정한 값으로 바꾼다. 못 풀면 null.
+function expand(word, vars) {
+  let unknown = false;
+  const out = word.replace(/\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?/g, (m, name) => {
+    if (typeof vars[name] === 'string') return vars[name];
+    unknown = true;
+    return '';
+  });
+  if (unknown || out.includes('$') || out.includes('`')) return null;
+  return out.split(LIT).join('$');
 }
 
 function resolveDir(base, p) {
@@ -138,14 +153,25 @@ function resolveDir(base, p) {
 }
 
 // 명령 안의 git 명령마다 { dir: 실제로 일하는 폴더(모르면 null), sub: 하위 명령, args }.
-// 앞선 cd 는 뒤의 git 에 이어진다. git 앞의 VAR=값 은 건너뛴다.
+// 앞선 cd 는 뒤의 git 에 이어진다. 따로 선 NAME=값 (export 포함)은 뒤의 $NAME 에 쓰고,
+// 명령 앞에 붙은 NAME=값 은 건너뛴다.
 const GIT_OPT_WITH_ARG = new Set(['-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix']);
+const ASSIGN = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s;
 function gitCalls(cmd, cwd) {
   const calls = [];
+  const vars = {};
   let dir = normalize(cwd);
-  for (const seg of splitCommand(cmd)) {
-    let i = 0;
-    while (i < seg.length && seg[i] !== null && /^[A-Za-z_][A-Za-z0-9_]*=/.test(seg[i])) i++;
+  for (const rawSeg of splitCommand(cmd)) {
+    let i = rawSeg[0] === 'export' ? 1 : 0;
+    while (i < rawSeg.length && ASSIGN.test(rawSeg[i])) i++;
+    if (i === rawSeg.length) { // 할당만 있는 줄
+      for (const a of rawSeg.slice(rawSeg[0] === 'export' ? 1 : 0)) {
+        const [, name, value] = ASSIGN.exec(a);
+        vars[name] = expand(value, vars);
+      }
+      continue;
+    }
+    const seg = rawSeg.map((x) => expand(x, vars));
     const head = seg[i];
     if (head === 'cd' || head === 'pushd') {
       dir = resolveDir(dir, seg[i + 1] === undefined ? os.homedir() : seg[i + 1]);
@@ -299,11 +325,17 @@ process.stdin.on('end', () => {
     if (GIT_PUSH.test(cmd)) {
       deny('[역할 가드 ②] 서브에이전트는 push하지 않습니다. 바뀐 파일과 게이트 결과를 기획 에이전트에게 보고하세요.');
     }
-    // ③ 커밋하는 폴더가 실제로 연결된 워크트리여야 한다. 명령 글자로 읽지 못한 commit 은 세션 폴더로 본다.
+    // ③ 이 프로젝트 저장소에 커밋한다면 그 폴더가 연결된 워크트리여야 한다.
+    //    다른 저장소(검사의 임시 사본 등)는 보지 않는다. 명령 글자로 읽지 못한 commit 은 세션 폴더로 본다.
     let commits = calls.filter((c) => c.sub === 'commit');
     if (commits.length === 0 && GIT_COMMIT.test(cmd)) commits = [{ dir: normalize(cwd) }];
+    const project = commonDir(root);
     for (const c of commits) {
       if (c.dir === null) deny(`[역할 가드 ③] ${UNKNOWN_DIR}.`);
+      // 같은 명령 안에서 만들 폴더일 수 있으니 지금 있는 가장 가까운 위 폴더로 어느 저장소인지 본다.
+      let d = c.dir;
+      while (!fs.existsSync(d) && path.dirname(d) !== d) d = path.dirname(d);
+      if (project && commonDir(d) !== project) continue;
       if (!isLinkedWorktree(c.dir)) {
         deny(`[역할 가드 ③] ${c.dir} 는 워크트리가 아닙니다. 한 명씩 일할 때 워커는 커밋하지 않습니다. `
           + '바뀐 파일과 게이트 결과를 기획 에이전트에게 보고하세요. 커밋은 기획 에이전트가 합니다. '
