@@ -78,9 +78,9 @@ bash <이 저장소 경로>/install.sh <프로젝트 경로>
 | --- | --- |
 | ① 기획은 `plannerProtected` 폴더를 직접 고치지 않는다 (경로 없는 편집 MCP 도구도) | `.claude/hooks/role-guard.js` (PreToolUse 훅) |
 | ② 서브에이전트는 push하지 않는다 | `role-guard.js` |
-| ③ 서브에이전트는 워크트리 밖에서 커밋하지 않는다 | `role-guard.js` (`git rev-parse`로 연결된 워크트리인지 봄) |
+| ③ 서브에이전트는 워크트리 밖에서 커밋하지 않는다 | `role-guard.js` (명령의 `cd <경로> &&`·`git -C <경로>`로 실제 커밋하는 폴더를 정하고, 그 폴더가 연결된 워크트리인지 `git rev-parse`로 봄) |
 | ④ 누구도 `--no-verify`로 게이트를 건너뛰지 않는다 | `role-guard.js` |
-| ⑤ 기획은 목표 부합 검사 통과 없이 주기 브랜치에 코드·데이터를 저장(커밋·워커 브랜치 합치기)하지 않는다 | `.claude/hooks/verify-record.js` (SubagentStop 훅, `verifier` 보고 첫 줄을 브랜치마다 기록) + `role-guard.js` (통과 뒤에 바뀐 파일·커밋이 있으면 거부) |
+| ⑤ 기획은 목표 부합 검사 통과 없이 주기 브랜치에 코드·데이터를 저장(커밋·워커 브랜치 합치기)하지 않는다 | `.claude/hooks/verify-record.js` (SubagentStop 훅, `verifier` 보고 첫 줄을 브랜치마다 기록) + `role-guard.js` (커밋: 통과 뒤에 바뀐 파일이 있으면 거부. 합치기: 워커 브랜치의 `gate.paths` 내용이 통과 때 기록한 내용 지문(트리)과 다르면 거부) |
 | 게이트가 실패한 코드는 커밋하지 않는다 | git `pre-commit` → `.claude/hooks/commit-gate.js` (커밋에 안 들어가는 코드·데이터 변경이 작업 폴더에 있으면 경고) |
 | 검사 에이전트는 고치지 않는다 | 에이전트 정의의 `tools` |
 

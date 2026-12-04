@@ -2,15 +2,19 @@
 //
 // verifier 서브에이전트가 끝날 때 보고 첫 줄(「판정 통과 · 깊이 규칙 · 대상 cycle-05-T03」)을 읽어
 // (마지막 글에 없으면 서브에이전트 기록의 SubagentHandback 보고에서),
-// 검사한 브랜치(대상)마다 「통과」면 그 시각을 남기고 「지적 있음」이면 지운다.
+// 검사한 브랜치(대상)마다 「통과」면 그 시각과 내용 지문(트리)을 남기고 「지적 있음」이면 지운다.
 // 대상이 없으면 메인 세션의 지금 브랜치(한 명씩 일할 때의 cycle-NN)로 본다.
-// role-guard.js ⑤ 가 주기 브랜치에 코드·데이터를 저장(커밋·워커 브랜치 합치기)할 때 이 기록을 본다.
+// 내용 지문: 대상 브랜치가 꺼내져 있는 폴더(슬롯)가 있으면 그 폴더의 지금 내용(커밋 안 한 변경 포함,
+// .gitignore 제외)으로 만든 트리, 없으면 브랜치 끝 커밋의 트리. 검사 뒤에 그 내용을 커밋해도 지문은 같다.
+// role-guard.js ⑤ 가 주기 브랜치에 저장할 때 이 기록을 본다: 커밋은 시각, 워커 브랜치 합치기는 내용 지문.
 //
-// 기록: <git 공통 폴더>/arch/verified.json  ({ "targets": { "<브랜치>": { "pass": 밀리초, "line": 첫 줄 } } })
-// 한계: 시각과 브랜치만 본다. 실수를 막는 장치이지 보안 경계가 아니다.
+// 기록: <git 공통 폴더>/arch/verified.json
+//   { "targets": { "<브랜치>": { "pass": 밀리초, "tree": 트리 해시, "line": 첫 줄 } } }
+// 한계: 실수를 막는 장치이지 보안 경계가 아니다.
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
@@ -41,6 +45,44 @@ function verdictFromTranscript(file) {
     }
   }
   return found;
+}
+
+function git(args, cwd, env) {
+  try {
+    return execFileSync('git', args, {
+      cwd, env: env ? { ...process.env, ...env } : process.env,
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000,
+    }).trim();
+  } catch {
+    return '';
+  }
+}
+
+// 브랜치가 꺼내져 있는 워크트리 폴더, 없으면 null.
+function worktreeOf(cwd, branch) {
+  let dir = null;
+  for (const l of git(['worktree', 'list', '--porcelain'], cwd).split('\n').map((x) => x.trim())) {
+    if (l.startsWith('worktree ')) dir = l.slice('worktree '.length);
+    else if (l === `branch refs/heads/${branch}`) return dir;
+  }
+  return null;
+}
+
+// 내용 지문. 실제 인덱스를 임시 파일로 복사해 거기에 add -A 하므로 실제 인덱스는 건드리지 않고,
+// 바뀐 파일만 다시 읽는다.
+function contentTree(cwd, branch) {
+  const wt = worktreeOf(cwd, branch);
+  if (!wt) return git(['rev-parse', '-q', '--verify', `${branch}^{tree}`], cwd);
+  const tmp = path.join(os.tmpdir(), `arch-verify-${process.pid}-${Date.now()}.index`);
+  try {
+    const index = path.resolve(wt, git(['rev-parse', '--git-path', 'index'], wt));
+    const env = { GIT_INDEX_FILE: tmp };
+    try { fs.copyFileSync(index, tmp); } catch { git(['read-tree', 'HEAD'], wt, env); }
+    git(['add', '-A'], wt, env);
+    return git(['write-tree'], wt, env);
+  } finally {
+    try { fs.unlinkSync(tmp); } catch { /* 없으면 그만 */ }
+  }
 }
 
 let raw = '';
@@ -78,7 +120,7 @@ process.stdin.on('end', () => {
   let rec = {};
   try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { rec = {}; }
   rec.targets = rec.targets && typeof rec.targets === 'object' ? rec.targets : {};
-  rec.targets[target] = { pass: passed ? Date.now() : 0, line };
+  rec.targets[target] = passed ? { pass: Date.now(), tree: contentTree(cwd, target), line } : { pass: 0, line };
   try {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(file, `${JSON.stringify(rec, null, 2)}\n`);

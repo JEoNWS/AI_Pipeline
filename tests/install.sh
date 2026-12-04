@@ -119,6 +119,23 @@ git -C "$dest" worktree add -q "$dest/.claude/worktrees/t1" -b cycle-01-T01 >/de
 wt="$(winpath "$dest/.claude/worktrees/t1")"
 check "③ 서브에이전트가 워크트리 안에서 commit 은 통과" "! denied '{\"agent_id\":\"a1\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git commit -m x\"},\"cwd\":\"$wt\"}'"
 check "③ 메인 세션 commit 은 통과" "! denied '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git commit -m x\"},\"cwd\":\"$root\"}'"
+# 세션은 메인 폴더에서 시작했고, 명령이 워크트리 경로를 적어 그 폴더에서 일하는 경우 (cwd 는 늘 메인 폴더)
+bj() { printf '{%s"tool_name":"Bash","tool_input":{"command":"%s"},"cwd":"%s"}' "$1" "$2" "$3"; }
+sub='"agent_id":"a1",'
+c="$(bj "$sub" "git -C $wt commit -m x" "$root")"
+check "③ 세션은 메인 폴더, git -C <워크트리 절대 경로> commit 은 통과" "! denied '$c'"
+c="$(bj "$sub" "cd $wt && git add -A && git commit -m x" "$root")"
+check "③ cd <워크트리> && git commit 은 통과" "! denied '$c'"
+c="$(bj "$sub" "git -C .claude/worktrees/t1 commit -m x" "$root")"
+check "③ 상대 경로 -C 도 실제 폴더로 판단 (통과)" "! denied '$c'"
+c="$(bj "$sub" "git commit -m .claude/worktrees/t1" "$root")"
+check "③ 명령에 워크트리 경로 글자만 있고 메인 폴더에 커밋하면 거부" "denied '$c'"
+c="$(bj "$sub" "git -C $root commit -m x" "$wt")"
+check "③ 세션이 워크트리여도 git -C <메인 폴더> commit 은 거부" "denied '$c'"
+c="$(bj "$sub" "cd $wt && cd $root && git commit -m x" "$root")"
+check "③ 마지막 cd 가 메인 폴더면 거부" "denied '$c'"
+c="$(bj "$sub" "git -C \$SLOT commit -m x" "$root")"
+check "③ 경로에 변수가 있어 폴더를 정할 수 없으면 거부" "denied '$c'"
 check "④ --no-verify 거부 (메인)" "denied '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git commit --no-verify -m x\"},\"cwd\":\"$root\"}'"
 check "④ -n 거부 (서브에이전트, 워크트리 안이어도)" "denied '{\"agent_id\":\"a1\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git commit -n -m x\"},\"cwd\":\"$wt\"}'"
 check "git status 같은 명령은 통과" "! denied '{\"agent_id\":\"a1\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git status\"},\"cwd\":\"$root\"}'"
@@ -175,9 +192,19 @@ git -C "$dest" add src/d.c
 GIT_COMMITTER_DATE="$(date -d '+1 hour' -R)" git -C "$dest" -c core.hooksPath=/dev/null commit -q -m worker
 git -C "$dest" checkout -q cycle-01
 merge_cmd='{"tool_name":"Bash","tool_input":{"command":"git merge --no-ff cycle-01-T02"},"cwd":"'"$root"'"}'
-check "⑤ 검사 뒤에 커밋된 워커 브랜치 합치기 거부" "denied '$merge_cmd'"
+check "⑤ 검사 기록이 없는 워커 브랜치 합치기 거부" "denied '$merge_cmd'"
 record "$(vjson verifier '판정 통과 · 깊이 규칙 · 대상 cycle-01-T02')"
-check "⑤ 통과 기록보다 나중에 커밋된 워커 브랜치는 여전히 거부" "denied '$merge_cmd'"
+check "⑤ 커밋 시각이 통과보다 늦어도 내용이 같으면 합치기 통과" "! denied '$merge_cmd'"
+git -C "$dest" checkout -q cycle-01-T02
+echo '메모' > "$dest/docs/t02.md"
+git -C "$dest" add docs/t02.md && git -C "$dest" -c core.hooksPath=/dev/null commit -q -m docs
+git -C "$dest" checkout -q cycle-01
+check "⑤ 검사 뒤 문서만 더 커밋한 워커 브랜치는 합치기 통과 (gate.paths 만 봄)" "! denied '$merge_cmd'"
+git -C "$dest" checkout -q cycle-01-T02
+echo 'int d = 44;' > "$dest/src/d.c"
+git -C "$dest" add src/d.c && git -C "$dest" -c core.hooksPath=/dev/null commit -q -m change
+git -C "$dest" checkout -q cycle-01
+check "⑤ 검사 뒤 코드 내용이 바뀐 워커 브랜치는 합치기 거부" "denied '$merge_cmd'"
 git -C "$dest" checkout -q -b cycle-01-T03 cycle-01
 echo 'int e = 5;' > "$dest/src/e.c"
 git -C "$dest" add src/e.c
@@ -206,6 +233,31 @@ hb "$hbf" $'판정 **통과** · 깊이 규칙 · 대상 cycle-01-T03\n\n본문'
 record "$(hbjson "$hbf")"
 check "⑤ hand-back 보고의 「통과」도 기록됨 (서브에이전트 기록에서 읽음)" "! denied '$merge3'"
 check "⑤ 합치기 되돌리기(--abort)는 통과" "! denied '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git merge --abort\"},\"cwd\":\"$root\"}'"
+# 슬롯이 저장소 밖(../<프로젝트>-cycle/slot-1)이고, 워커·기획 세션은 모두 메인 폴더에서 시작한 경우
+slot_dir="$work/project-cycle/slot-1"
+git -C "$dest" worktree add -q -b cycle-01-T04 "$slot_dir" cycle-01 >/dev/null 2>&1
+slot="$(winpath "$slot_dir")"
+echo 'int f = 6;' > "$slot_dir/src/f.c"
+c="$(bj "$sub" "git -C $slot add -A && git -C $slot commit -m T04" "$root")"
+check "③ 워커가 저장소 밖 슬롯에 git -C 로 커밋 통과" "! denied '$c'"
+echo 'int g = 7;' > "$dest/src/g.c"
+touch -d '+1 minute' "$dest/src/g.c"
+c="$(bj '' "git add src/g.c && git commit -m g" "$root")"
+check "⑤ (준비) 메인 폴더에 검사 안 받은 코드 변경이 있으면 메인 폴더 저장은 거부" "denied '$c'"
+c="$(bj '' "git -C $slot add -A && git -C $slot commit -m T04" "$root")"
+check "⑤ 메인 폴더 변경과 상관없이 기획이 슬롯 브랜치에 커밋하는 것은 통과" "! denied '$c'"
+record "$(vjson verifier '판정 통과 · 깊이 규칙 · 대상 cycle-01-T04')"
+git -C "$slot_dir" add -A
+GIT_COMMITTER_DATE="$(date -d '+1 hour' -R)" git -C "$slot_dir" -c core.hooksPath=/dev/null commit -q -m T04
+merge4='{"tool_name":"Bash","tool_input":{"command":"git merge --no-ff cycle-01-T04"},"cwd":"'"$root"'"}'
+check "⑤ 커밋 안 한 슬롯을 검사한 뒤 그 내용을 커밋했으면 합치기 통과" "! denied '$merge4'"
+echo 'int f = 66;' > "$slot_dir/src/f.c"
+git -C "$slot_dir" add -A && git -C "$slot_dir" -c core.hooksPath=/dev/null commit -q -m T04b
+check "⑤ 검사 뒤 슬롯 코드가 바뀌어 커밋됐으면 합치기 거부" "denied '$merge4'"
+c="$(bj '' "cd $root && git merge --no-ff cycle-01-T04" "$slot")"
+check "⑤ 세션 폴더가 슬롯이어도 cd <메인 폴더> 뒤 합치기는 메인 폴더 기준으로 거부" "denied '$c'"
+rm -f "$dest/src/g.c"
+git -C "$dest" worktree remove --force "$slot_dir" >/dev/null 2>&1
 node -e "
 const fs=require('fs');const p=process.argv[1];const c=JSON.parse(fs.readFileSync(p,'utf8'));
 c.review.requireVerifierBeforeSave=false;fs.writeFileSync(p,JSON.stringify(c,null,2));" "$root/.claude/arch.json"
