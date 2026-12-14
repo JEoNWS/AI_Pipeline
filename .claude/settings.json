@@ -1,25 +1,18 @@
 {
+  "agent": "planner",
+  "worktree": { "baseRef": "head" },
+  "permissions": {
+    "deny": [
+      "Bash(*--no-verify*)",
+      "Bash(git commit -n*)",
+      "Bash(*core.hooksPath*)"
+    ]
+  },
   "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__.*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/role-guard.js\""
-          }
-        ]
-      }
-    ],
     "SubagentStop": [
       {
         "matcher": "verifier",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/verify-record.js\""
-          }
-        ]
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/gate.js\" record" }]
       }
     ]
   }

@@ -1,0 +1,3 @@
+#!/bin/sh
+# git merge 는 pre-commit 대신 이 훅을 부른다.
+exec "$(dirname "$0")/pre-commit"
