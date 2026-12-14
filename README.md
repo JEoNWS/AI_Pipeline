@@ -17,8 +17,8 @@ bash <이 저장소 경로>/install.sh <프로젝트 경로>
 
 | | |
 | --- | --- |
-| **무엇이 설치되나** | 스킬 5개, 에이전트 정의 4개, 역할 훅과 검사 기록 훅, 커밋 훅, `CLAUDE.md` 공통 규칙, 문서 틀 |
-| **어디에** | `.claude/skills`, `.claude/agents`, `.claude/hooks`, `.claude/settings.json`(hooks만 병합), `.claude/arch.json`, `CLAUDE.md`, `docs/`, git 훅 폴더 |
+| **무엇이 설치되나** | 스킬 5개, 에이전트 정의 4개, 역할 훅과 검사 기록 훅, 합치기 전 무결성 검사, 커밋 훅, 파이프라인 파일 편집 금지, `CLAUDE.md` 공통 규칙, 문서 틀 |
+| **어디에** | `.claude/skills`, `.claude/agents`, `.claude/hooks`, `.claude/settings.json`(hooks 병합, `permissions.deny` 줄 더함), `.claude/arch.json`, `CLAUDE.md`, `docs/`, git 훅 폴더 |
 | **덮어쓰지 않는 것** | `CLAUDE.md` 프로젝트 칸, `.claude/arch.json`의 값, `docs/` 아래 있던 문서, 프로젝트 고유 스킬, 원래 git 훅 |
 | **업데이트** | 같은 명령을 다시 실행하거나, Claude Code 안에서 `/arch-update` |
 | **필요한 것** | bash(Windows는 Git Bash), git, node |
@@ -69,7 +69,7 @@ bash <이 저장소 경로>/install.sh <프로젝트 경로>
 | 기획 (메인 세션) | 캐묻기, 티켓 배분, 게이트 직접 실행, 저장·합치기, 결정 로그, 보고 | 문서만. 코드·데이터는 훅이 막음 |
 | `worker` | 티켓 하나를 TDD로 | 예. 커밋은 워크트리 안에서만, push 금지 |
 | `verifier` | 목표 부합 검사, 티켓마다. 규칙 티켓은 깊게(변이까지), 화면·연출 티켓은 버그·규칙 위반·범위 밖만 | 아니요 (수정 도구 없음) |
-| `cleanup-reviewer` | 코드 정리 검사, 주기 끝 한 번 | 아니요 |
+| `cleanup-reviewer` | 코드 정리 검사, 주기 끝. 정해진 예/아니오 질문으로 찾고(찾기 모드), 새 눈으로 확인해 걸러 낸다(반박 모드). 지적은 고침/메모/버림 | 아니요 |
 | `security-reviewer` | 보안 검사, 서버·네트워크가 바뀐 주기 끝 | 아니요 |
 
 ## 장치로 막는 것
@@ -79,14 +79,20 @@ bash <이 저장소 경로>/install.sh <프로젝트 경로>
 | ① 기획은 `plannerProtected` 폴더를 직접 고치지 않는다 (경로 없는 편집 MCP 도구도) | `.claude/hooks/role-guard.js` (PreToolUse 훅) |
 | ② 서브에이전트는 push하지 않는다 | `role-guard.js` |
 | ③ 서브에이전트는 워크트리 밖에서 커밋하지 않는다 | `role-guard.js` (명령의 `cd <경로> &&`·`git -C <경로>`로 실제 커밋하는 폴더를 정하고, 그 폴더가 연결된 워크트리인지 `git rev-parse`로 봄) |
-| ④ 누구도 `--no-verify`로 게이트를 건너뛰지 않는다 | `role-guard.js` |
+| ④ 누구도 게이트를 건너뛰거나 끄지 않는다 (`--no-verify`, `-n`, 줄여 쓴 `--no-veri`, 묶은 `-nm`·`-an`, `git -c core.hooksPath=…`, `git config core.hooksPath …`) | `role-guard.js` (명령을 git 호출로 나눠 인자를 본다) |
 | ⑤ 기획은 목표 부합 검사 통과 없이 주기 브랜치에 코드·데이터를 저장(커밋·워커 브랜치 합치기)하지 않는다 | `.claude/hooks/verify-record.js` (SubagentStop 훅, `verifier` 보고 첫 줄을 브랜치마다 기록) + `role-guard.js` (커밋: 통과 뒤에 바뀐 파일이 있으면 거부. 합치기: 워커 브랜치의 `gate.paths` 내용이 통과 때 기록한 내용 지문(트리)과 다르면 거부) |
-| 게이트가 실패한 코드는 커밋하지 않는다 | git `pre-commit` → `.claude/hooks/commit-gate.js` (커밋에 안 들어가는 코드·데이터 변경이 작업 폴더에 있으면 경고) |
+| ⑤ 파이프라인 파일(`protectedPaths`)을 바꾼 워커 브랜치는 합치지 않는다 | `role-guard.js` (갈라진 곳과 워커 브랜치의 diff. 검사 통과와 상관없이, 끌 수 없다) |
+| ⑥ 서브에이전트는 파이프라인 파일과 git 폴더 안 파일(검사 기록)을 고치지 않는다 | `role-guard.js` (파일이 속한 작업 트리 기준 경로로 판단) + `permissions.deny` |
+| ⑦ 서브에이전트는 기존 테스트(`review.testPaths`, 기준 커밋에 있던 파일)를 덧붙이기로만 고친다 | `role-guard.js`. 사람이 판정한 파일만 허가 목록(`integrity.js allow-test`)으로 풀린다 |
+| 훅·에이전트 정의·묶음 스킬·설정·훅 폴더는 누구도 편집 도구로 고치지 않는다 | `.claude/settings.json` `permissions.deny` (사람이 편집기에서, 또는 설치기가 쓴다) |
+| 게이트가 실패한 코드는 커밋하지 않는다. 게이트 장치·설정·명령이 없으면 막힌다 | git `pre-commit` → `.claude/hooks/commit-gate.js`. `core.hooksPath`는 메인 작업 폴더 훅 폴더의 절대 경로이고, 게이트와 설정도 메인 작업 폴더 것을 먼저 읽는다 (워크트리 사본은 워커가 고칠 수 있다). 커밋에 안 들어가는 코드·데이터 변경이 작업 폴더에 있으면 경고 |
+| 합치기 전에 기존 테스트 약화·테스트 수 감소를 사람에게 올린다 | `.claude/hooks/integrity.js check <워커 브랜치>` (기획이 돌림. 막지 않고 「판정할 것」으로 표시. 셸로 고친 것도 diff에 남는다) |
 | 검사 에이전트는 고치지 않는다 | 에이전트 정의의 `tools` |
 
 - 메인 세션과 서브에이전트는 훅 입력의 `agent_id`로 가른다.
 - 사람이 기획에게 직접 고치라고 하면 `ARCH_ALLOW_MAIN_EDIT=1`(이름은 `allowMainEditEnv`)로 세션을 다시 띄운다.
-- 셸 명령으로 파일을 쓰는 것은 ①이 못 막는다. 실수를 막는 장치이지 보안 경계가 아니다.
+- 셸 명령·스크립트로 파일을 쓰는 것은 ①⑥⑦이 도구 시점에 못 막는다. 그 결과는 diff에 남으므로 합칠 때 ⑤와 `integrity.js`가 다시 본다. Windows에는 OS 샌드박스가 없어 이 자리가 마지막 방어선이다. 실수를 막는 장치이지 보안 경계가 아니다.
+- 막지 못하는 것: 정당한 테스트 수정과 약화의 구분(그래서 사람이 판정), 덧붙이기로 하는 약화의 일부, 티켓에 적힌 기대값 자체가 틀린 경우.
 
 ## 설정 (`.claude/arch.json`)
 
@@ -95,14 +101,16 @@ bash <이 저장소 경로>/install.sh <프로젝트 경로>
 | 키 | 뜻 |
 | --- | --- |
 | `plannerProtected` | 기획이 직접 고치면 안 되는 폴더 (예: `["Assets/_Project/", "Server/", "GameData/"]`) |
-| `gate.paths` | 이 아래가 바뀐 커밋만 게이트를 돈다 |
-| `gate.commands` | 커밋 훅이 순서대로 돌리는 명령 (컴파일, 단위 테스트처럼 빠른 것). 비어 있으면 경고만 하고 통과 |
+| `protectedPaths` | 파이프라인 파일 (기본 `.claude/`, `.githooks/`, `CLAUDE.md`). 서브에이전트가 못 고치고(⑥), 바꾼 워커 브랜치는 못 합친다(⑤) |
+| `gate.paths` | 이 아래가 바뀐 커밋만 게이트를 돈다. 비우면 게이트 없이 간다 |
+| `gate.commands` | 커밋 훅이 순서대로 돌리는 명령 (컴파일, 단위 테스트처럼 빠른 것). `gate.paths` 아래가 바뀌었는데 비어 있으면 커밋을 막는다 |
 | `gate.measure.paths` / `gate.measure.commands` | 측정 기준 게이트. 이 아래가 바뀐 티켓(밸런스·측정)과 주기 끝에 기획이 돌린다. 커밋마다 돌지 않는다 |
 | `gate.cycleEnd` | 주기 끝 게이트 (봇 스모크, 스크린샷 비교, 성능 예산) |
 | `lanes` | 레인 이름과 동시에 몇 명(`wip`). 배열이라 재설치가 기본값으로 늘리지 않는다 |
 | `review.cleanupAtCycleEnd` | 주기 끝 코드 정리 검사 (기본 true) |
 | `review.securityPaths` | 이 아래가 바뀐 주기 끝에 보안 검사 |
-| `review.requireVerifierBeforeSave` | ⑤를 켜고 끈다 (기본 true) |
+| `review.requireVerifierBeforeSave` | ⑤의 검사 통과 확인을 켜고 끈다 (기본 true. 파이프라인 파일 확인은 꺼지지 않는다) |
+| `review.testPaths` | 기존 테스트로 보는 곳 (glob). ⑦과 무결성 검사의 테스트 표시. 비어 있으면 둘 다 꺼진다 |
 | `blockedEditTools` | 메인 세션에서 통째로 막는 MCP 도구 이름 (정규식) |
 | `allowMainEditEnv` | ①을 끄는 환경 변수 이름 |
 | `worktreeDir` | 워커 워크트리 슬롯(`slot-1`, `slot-2`, …)을 두는 곳. 슬롯은 티켓마다 지우지 않고 다시 써서 빌드 캐시가 남는다 |
@@ -138,9 +146,10 @@ bash <이 저장소 경로>/install.sh <프로젝트 경로>
 | 파일 | 내용 |
 | --- | --- |
 | `docs/core-fun.md` | 한 줄 재미, 결정 사항, 튜닝 기준, 아직 정하지 않은 것, 안 할 것. 사람만 고친다 |
-| `docs/decision-log.md` | 결정과 미뤄 둔 티켓. 결정은 여기 한 곳에만 |
+| `docs/decision-log.md` | 결정과 미뤄 둔 티켓, 사람 판정 필요(큰 구조), 교훈 표(반복 실수 횟수). 결정은 여기 한 곳에만 |
 | `docs/tests.md` | 테스트가 무엇을 지키는지 |
-| `docs/tickets/README.md`, `TEMPLATE.md` | 티켓 목록과 양식 (종류: 규칙 / 화면·연출 / 섞임) |
+| `docs/tickets/README.md`, `TEMPLATE.md` | 티켓 목록과 양식 (종류: 규칙 / 화면·연출 / 섞임 / 정리. 규칙 티켓은 「입력 → 기대값」 예시) |
+| `docs/review-examples.md` | (첫 주기 끝에 기획이 만든다) 검사 지적에 사람이 단 「맞다/틀리다」. 검사 에이전트가 읽는다 |
 
 ## 개발
 

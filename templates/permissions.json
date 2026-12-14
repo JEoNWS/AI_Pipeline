@@ -1,0 +1,12 @@
+{
+  "_설명": "설치기가 프로젝트 .claude/settings.json 의 permissions.deny 에 더하는 것 (있는 줄은 그대로). 모든 세션·서브에이전트의 편집 도구와 셸 쓰기(sed -i, 리다이렉트 등)를 거부한다. 이 파일들은 묶음 설치(install.sh)가 쓰고, 고칠 일이 있으면 사람이 편집기에서 고친다.",
+  "permissions": {
+    "deny": [
+      "Edit(/.claude/hooks/**)",
+      "Edit(/.claude/agents/**)",
+      "Edit(/.claude/skills/arch-*/**)",
+      "Edit(/.claude/settings.json)",
+      "Edit(/.githooks/**)"
+    ]
+  }
+}

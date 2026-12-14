@@ -3,6 +3,7 @@
   "version": 1,
   "source": "https://github.com/JEoNWS/AI_Pipeline.git",
   "plannerProtected": [],
+  "protectedPaths": [".claude/", ".githooks/", "CLAUDE.md"],
   "allowMainEditEnv": "ARCH_ALLOW_MAIN_EDIT",
   "blockedEditTools": "^mcp__(serena__(replace_|insert_|rename_symbol|safe_delete_symbol)|rider__(apply_patch|create_new_file|rename_refactoring|safe_delete|extract_|change_api_signature|move_type_to_namespace|reformat_file|reorganize_namespaces))",
   "worktreeDir": ".claude/worktrees/",
@@ -26,6 +27,7 @@
   "review": {
     "cleanupAtCycleEnd": true,
     "securityPaths": [],
+    "testPaths": [],
     "requireVerifierBeforeSave": true
   },
   "cycleBranchPrefix": "cycle-"

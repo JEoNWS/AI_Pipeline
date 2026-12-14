@@ -71,11 +71,12 @@ for hook in "$SRC"/.claude/hooks/*.js; do
   echo "  + 훅      .claude/hooks/$(basename "$hook")"
 done
 
-# 4. 훅 설정 — hooks 키만 병합한다.
-if node "$HELP" merge-hooks "$SRC/.claude/settings.json" "$DEST/.claude/settings.json"; then
-  echo "  + 설정    .claude/settings.json (hooks 병합)"
+# 4. 훅 설정 — hooks 키를 병합하고, 파이프라인 파일 편집 금지(permissions.deny)를 더한다.
+if node "$HELP" merge-hooks "$SRC/.claude/settings.json" "$DEST/.claude/settings.json" \
+  && node "$HELP" merge-deny "$SRC/templates/permissions.json" "$DEST/.claude/settings.json"; then
+  echo "  + 설정    .claude/settings.json (hooks 병합, 파이프라인 파일 편집 금지 더함)"
 else
-  echo "  ! 설정    .claude/settings.json 병합 실패 — 훅은 수동으로 붙이세요" >&2
+  echo "  ! 설정    .claude/settings.json 병합 실패 — 훅과 permissions.deny 는 수동으로 붙이세요" >&2
 fi
 
 # 5. 프로젝트 설정 — 없으면 만들고, 있으면 없는 키만 더한다.
@@ -139,6 +140,15 @@ if git -C "$DEST" rev-parse --git-dir >/dev/null 2>&1; then
   fi
   hookdir="$(abs "$hp")"
   mkdir -p "$hookdir"
+  # 상대 경로는 커밋하는 작업 트리 기준이라, 워크트리에서는 워커가 고칠 수 있는 그 워크트리의 훅이 돈다.
+  # 메인 작업 폴더의 훅 폴더를 절대 경로로 가리키게 한다. (저장소 폴더를 옮기면 다시 설치한다)
+  case "$hp" in
+    /*|[A-Za-z]:*) ;;
+    *)
+      git -C "$DEST" config core.hooksPath "$hookdir"
+      echo "  + 훅      git core.hooksPath = $hookdir (절대 경로: 워크트리에서도 메인 폴더의 훅이 돕니다)"
+      ;;
+  esac
   if [ -f "$hookdir/pre-commit" ] && ! grep -q "arch-commit-gate" "$hookdir/pre-commit"; then
     if [ -e "$hookdir/pre-commit.project" ]; then
       echo "  ! 훅      $hp/pre-commit 과 pre-commit.project 가 둘 다 있어 커밋 훅을 넣지 않았습니다. 수동으로 합치세요." >&2

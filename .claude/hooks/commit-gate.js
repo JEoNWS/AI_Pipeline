@@ -2,7 +2,9 @@
 //
 // 스테이지한 파일 중 하나라도 설정의 gate.paths 아래에 있으면 gate.commands 를 순서대로 돌린다.
 // 하나라도 실패하면 커밋하지 않는다. 문서만 바뀐 커밋은 건너뛴다.
-// 설정: .claude/arch.json. gate.commands 가 비어 있으면 경고만 하고 통과시킨다 (설정 전).
+// 설정: 메인 작업 폴더의 .claude/arch.json (워크트리의 사본은 워커가 고칠 수 있어 뒤로 미룬다).
+// 장치가 사라지면 막는다: 설정을 못 읽거나, 코드·데이터가 바뀌었는데 gate.commands 가 비었으면 커밋하지 않는다.
+// 게이트 없이 가기로 했으면 gate.paths 를 비운다 (그러면 어떤 커밋도 게이트를 돌지 않는다).
 // 한계: 스테이지한 내용이 아니라 작업 폴더 전체를 빌드·테스트한다. 커밋에 안 들어가는 코드·데이터 변경이 있으면 경고한다.
 'use strict';
 
@@ -18,7 +20,7 @@ const top = git(['rev-parse', '--show-toplevel']);
 const commonRoot = path.resolve(top, git(['rev-parse', '--git-common-dir']), '..');
 
 function readConfig() {
-  for (const root of [top, commonRoot]) {
+  for (const root of [commonRoot, top]) {
     try {
       return JSON.parse(fs.readFileSync(path.join(root, '.claude', 'arch.json'), 'utf8'));
     } catch { /* 다음 후보 */ }
@@ -27,7 +29,11 @@ function readConfig() {
 }
 
 const cfg = readConfig();
-if (!cfg || !cfg.gate) process.exit(0);
+if (!cfg || !cfg.gate) {
+  process.stderr.write('[커밋 게이트] .claude/arch.json 의 gate 를 읽지 못해 커밋을 막았습니다. '
+    + '설정 파일이 지워졌거나 깨졌습니다. 묶음을 다시 설치하거나(install.sh) /arch-setup 으로 채우세요.\n');
+  process.exit(1);
+}
 
 const paths = Array.isArray(cfg.gate.paths) ? cfg.gate.paths : [];
 const commands = Array.isArray(cfg.gate.commands) ? cfg.gate.commands : [];
@@ -37,9 +43,9 @@ const hit = staged.find((f) => paths.some((p) => f === p.replace(/\/$/, '') || f
 if (!hit) process.exit(0);
 
 if (commands.length === 0) {
-  process.stderr.write('[커밋 게이트] gate.commands 가 비어 있어 게이트를 돌리지 않았습니다. '
-    + '/arch-setup 으로 .claude/arch.json 을 채우세요.\n');
-  process.exit(0);
+  process.stderr.write(`[커밋 게이트] ${hit} 등 코드·데이터가 바뀌었는데 gate.commands 가 비어 있어 커밋을 막았습니다. `
+    + '/arch-setup 으로 .claude/arch.json 을 채우세요. 게이트 없이 가기로 했으면 gate.paths 를 비우세요.\n');
+  process.exit(1);
 }
 
 process.stderr.write(`[커밋 게이트] ${hit} 등 코드·데이터 변경 → 게이트 ${commands.length}개 실행\n`);

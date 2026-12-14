@@ -68,7 +68,10 @@ check "있던 결정 로그를 덮어쓰지 않음" "grep -q '지우면 안 되�
 for d in core-fun.md tests.md tickets/README.md tickets/TEMPLATE.md; do
   check "문서 틀 docs/$d 생김" "[ -f '$dest/docs/$d' ]"
 done
-check "core.hooksPath = .githooks" "[ \"\$(git -C '$dest' config core.hooksPath)\" = .githooks ]"
+check "core.hooksPath 가 메인 폴더 .githooks 의 절대 경로" "[ \"\$(cd \"\$(git -C '$dest' config core.hooksPath)\" && pwd)\" = \"\$(cd '$dest/.githooks' && pwd)\" ]"
+check "settings.json 에 파이프라인 파일 편집 금지(permissions.deny)" "grep -q 'Edit(/.claude/hooks/\*\*)' '$dest/.claude/settings.json' && grep -q 'Edit(/.githooks/\*\*)' '$dest/.claude/settings.json'"
+check "편집 금지 줄이 재설치에도 한 번만" "[ \$(grep -c 'Edit(/.claude/hooks/' '$dest/.claude/settings.json') -eq 1 ]"
+check "arch.json 에 protectedPaths 기본값" "grep -q '\"protectedPaths\"' '$dest/.claude/arch.json'"
 check "원래 훅이 pre-commit.project 로" "grep -q 'old-hook-ran' '$dest/.githooks/pre-commit.project'"
 check "커밋 게이트 훅 설치" "grep -q 'arch-commit-gate' '$dest/.githooks/pre-commit'"
 
@@ -147,6 +150,14 @@ c="$(bj "$sub" "git -C $root/new-dir commit -m x" "$root")"
 check "③ 아직 없는 폴더라도 프로젝트 안이면 거부" "denied '$c'"
 check "④ --no-verify 거부 (메인)" "denied '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git commit --no-verify -m x\"},\"cwd\":\"$root\"}'"
 check "④ -n 거부 (서브에이전트, 워크트리 안이어도)" "denied '{\"agent_id\":\"a1\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git commit -n -m x\"},\"cwd\":\"$wt\"}'"
+for c4 in "git commit -nm x" "git commit -an -m x" "git commit --no-veri -m x" "git -C $wt commit -qnm x" \
+  "git -c core.hooksPath=/dev/null commit -m x" "git config core.hooksPath /tmp/x" "git config --unset core.hooksPath" \
+  "HOOKS=/x; git -c core.hooksPath=\$HOOKS commit -m x" "(git commit -nm x)"; do
+  check "④ 거부: $c4" "denied '$(bj '"agent_id":"a1",' "$c4" "$root")'"
+done
+for c4 in "git commit -m nothing -- src/n.c" "git commit -uno -m x" "git commit -m -n" "git config core.hooksPath" "git commit --amend --no-edit"; do
+  check "④ 통과: $c4" "! denied '$(bj '' "$c4" "$root")'"
+done
 check "git status 같은 명령은 통과" "! denied '{\"agent_id\":\"a1\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git status\"},\"cwd\":\"$root\"}'"
 check "깨진 입력이면 아무것도 안 막음" "[ -z \"\$(printf 'not json' | node '$dest/.claude/hooks/role-guard.js')\" ]"
 git -C "$dest" worktree remove --force "$dest/.claude/worktrees/t1" >/dev/null 2>&1
@@ -172,6 +183,77 @@ git -C "$dest" commit -q -m code > "$work/commit.log" 2>&1
 check "게이트가 통과하면 코드 커밋 통과" "git -C '$dest' log -1 --format=%s | grep -q '^code$'"
 check "커밋에 안 들어가는 코드 변경이 있으면 경고" "grep -q 'src/loose.c' '$work/commit.log'"
 rm -f "$dest/src/loose.c"
+setcfg() { node -e "const fs=require('fs');const p=process.argv[1];const c=JSON.parse(fs.readFileSync(p,'utf8'));$1;fs.writeFileSync(p,JSON.stringify(c,null,2));" "$root/.claude/arch.json"; }
+nocommit() { git -C "$dest" reset -q; git -C "$dest" checkout -q -- . 2>/dev/null; }
+setcfg "c.gate.commands=[]"
+echo 'int h = 8;' > "$dest/src/h.c"
+git -C "$dest" add src/h.c
+check "코드가 바뀌었는데 gate.commands 가 비면 커밋 거부 (장치가 없으면 막힘)" "! git -C '$dest' commit -q -m h >/dev/null 2>&1"
+setcfg "c.gate.commands=['node -e \"process.exit(0)\"']"
+mv "$dest/.claude/hooks/commit-gate.js" "$work/commit-gate.js.bak"
+check "commit-gate.js 가 없으면 커밋 거부" "! git -C '$dest' commit -q -m h >/dev/null 2>&1"
+mv "$work/commit-gate.js.bak" "$dest/.claude/hooks/commit-gate.js"
+git -C "$dest" reset -q; rm -f "$dest/src/h.c"
+# 워커가 자기 워크트리의 arch.json 을 비워도 메인 폴더의 설정으로 게이트가 돈다
+git -C "$dest" worktree add -q -b gate-wt "$work/gate-wt" >/dev/null 2>&1
+node -e "const fs=require('fs');const p=process.argv[1];const c=JSON.parse(fs.readFileSync(p,'utf8'));c.gate.commands=[];c.gate.paths=[];fs.writeFileSync(p,JSON.stringify(c));" "$(winpath "$work/gate-wt")/.claude/arch.json"
+setcfg "c.gate.commands=['node -e \"process.exit(1)\"']"
+echo 'int w = 1;' > "$work/gate-wt/src/w.c"
+git -C "$work/gate-wt" add src/w.c
+check "워크트리의 arch.json 을 비워도 메인 폴더 설정의 게이트가 돌아 거부" "! git -C '$work/gate-wt' commit -q -m w >/dev/null 2>&1"
+git -C "$dest" worktree remove --force "$work/gate-wt" >/dev/null 2>&1; git -C "$dest" branch -q -D gate-wt
+setcfg "c.gate.commands=['node -e \"process.exit(0)\"']"
+
+# ---------------------------------------------------------------- ⑥⑦ 서브에이전트의 파일 쓰기
+echo "파이프라인 파일·기존 테스트 (⑥⑦)"
+wj() { printf '{%s"tool_name":"%s","tool_input":%s,"cwd":"%s"}' "$1" "$2" "$3" "$root"; }
+check "⑥ 서브에이전트의 arch.json 쓰기 거부" "denied '$(wj "$sub" Write "{\"file_path\":\"$root/.claude/arch.json\",\"content\":\"{}\"}")'"
+check "⑥ 서브에이전트의 CLAUDE.md 고치기 거부 (상대 경로)" "denied '$(wj "$sub" Edit '{"file_path":"CLAUDE.md","old_string":"a","new_string":"b"}')'"
+check "⑥ 서브에이전트의 .git/arch 기록 쓰기 거부" "denied '$(wj "$sub" Write "{\"file_path\":\"$root/.git/arch/verified.json\",\"content\":\"{}\"}")'"
+check "⑥ 메인 세션의 arch.json 쓰기는 통과 (/arch-setup)" "! denied '$(wj '' Write "{\"file_path\":\"$root/.claude/arch.json\",\"content\":\"{}\"}")'"
+git -C "$dest" worktree add -q -b cycle-02-T01 "$dest/.claude/worktrees/slot-1" >/dev/null 2>&1
+check "⑥ 워크트리가 .claude/worktrees 아래여도 그 안의 코드 쓰기는 통과" "! denied '$(wj "$sub" Write "{\"file_path\":\"$root/.claude/worktrees/slot-1/src/n.c\",\"content\":\"x\"}")'"
+check "⑥ 워크트리 안의 arch.json 쓰기는 거부" "denied '$(wj "$sub" Write "{\"file_path\":\"$root/.claude/worktrees/slot-1/.claude/arch.json\",\"content\":\"{}\"}")'"
+git -C "$dest" worktree remove --force "$dest/.claude/worktrees/slot-1" >/dev/null 2>&1; git -C "$dest" branch -q -D cycle-02-T01
+setcfg "c.review.testPaths=['tests/']"
+mkdir -p "$dest/tests"
+printf 'void t(){\n  assert(x == 1);\n}\n' > "$dest/tests/a_test.c"
+git -C "$dest" add tests/a_test.c && git -C "$dest" -c core.hooksPath=/dev/null commit -q -m tests
+ej() { wj "$sub" Edit "{\"file_path\":\"$root/tests/a_test.c\",\"old_string\":\"$1\",\"new_string\":\"$2\"}"; }
+check "⑦ 기존 테스트의 단정 바꾸기 거부" "denied '$(ej 'assert(x == 1);' 'assert(x >= 0);')'"
+check "⑦ 기존 테스트에 덧붙이기는 통과" "! denied '$(ej 'assert(x == 1);' 'assert(x == 1);\\n  assert(y == 2);')'"
+check "⑦ 기존 테스트 통째로 덮어쓰기(Write) 거부" "denied '$(wj "$sub" Write "{\"file_path\":\"$root/tests/a_test.c\",\"content\":\"void t(){}\"}")'"
+check "⑦ 새 테스트 파일은 자유" "! denied '$(wj "$sub" Write "{\"file_path\":\"$root/tests/b_test.c\",\"content\":\"x\"}")'"
+check "⑦ 메인 세션은 보지 않음" "! denied '$(wj '' Edit "{\"file_path\":\"$root/tests/a_test.c\",\"old_string\":\"a\",\"new_string\":\"b\"}")'"
+(cd "$dest" && node .claude/hooks/integrity.js allow-test tests/a_test.c >/dev/null)
+check "⑦ 허가 목록에 올린 기존 테스트는 고치기 통과" "! denied '$(ej 'assert(x == 1);' 'assert(x == 2);')'"
+(cd "$dest" && node .claude/hooks/integrity.js allow-test --clear >/dev/null)
+check "⑦ 허가 목록을 비우면 다시 거부" "denied '$(ej 'assert(x == 1);' 'assert(x == 2);')'"
+
+# ---------------------------------------------------------------- 합치기 전 무결성 검사
+echo "합치기 전 무결성 검사 (integrity.js)"
+git -C "$dest" add .claude/arch.json && git -C "$dest" -c core.hooksPath=/dev/null commit -q -m cfg
+git -C "$dest" checkout -q -b cycle-03
+git -C "$dest" checkout -q -b cycle-03-T01
+printf 'void t(){\n  [Ignore]\n}\n' > "$dest/tests/a_test.c"
+git -C "$dest" add tests/a_test.c && git -C "$dest" -c core.hooksPath=/dev/null commit -q -m weaken
+git -C "$dest" checkout -q cycle-03
+(cd "$dest" && node .claude/hooks/integrity.js check cycle-03-T01) > "$work/int1.log" 2>&1; int1=$?
+check "무결성: 지운 단정 줄을 보여 줌" "grep -q '지운 줄: assert(x == 1);' '$work/int1.log'"
+check "무결성: 더한 건너뛰기 줄을 보여 줌" "grep -q '더한 줄: \[Ignore\]' '$work/int1.log'"
+check "무결성: 사람에게 올릴 「판정할 것」이 있음" "grep -q '정당한 수정인가' '$work/int1.log'"
+check "무결성: 테스트만 바뀌면 종료 코드 0 (막지 않고 표시)" "[ $int1 -eq 0 ]"
+git -C "$dest" checkout -q -b cycle-03-T02 cycle-03
+echo '# 바꿈' >> "$dest/CLAUDE.md"
+git -C "$dest" add CLAUDE.md && git -C "$dest" -c core.hooksPath=/dev/null commit -q -m prot
+git -C "$dest" checkout -q cycle-03
+(cd "$dest" && node .claude/hooks/integrity.js check cycle-03-T02) > "$work/int2.log" 2>&1; int2=$?
+check "무결성: 파이프라인 파일을 바꾸면 종료 코드 1" "[ $int2 -eq 1 ] && grep -q 'CLAUDE.md' '$work/int2.log'"
+record() { printf '%s' "$1" | node "$dest/.claude/hooks/verify-record.js"; }
+printf '%s' '{"hook_event_name":"SubagentStop","agent_type":"verifier","agent_id":"v9","cwd":"'"$root"'","last_assistant_message":"판정 통과 · 깊이 규칙 · 대상 cycle-03-T02"}' | node "$dest/.claude/hooks/verify-record.js"
+check "⑤ 검사를 통과했어도 파이프라인 파일을 바꾼 워커 브랜치 합치기 거부" "guard '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git merge --no-ff cycle-03-T02\"},\"cwd\":\"$root\"}' | grep -q '파이프라인 파일을 바꿨습니다'"
+git -C "$dest" checkout -q main
+git -C "$dest" branch -q -D cycle-03 cycle-03-T01 cycle-03-T02
 
 # ---------------------------------------------------------------- ⑤ 목표 부합 검사를 거쳐야 저장
 echo "검사를 거쳐야 저장 (⑤)"
@@ -283,6 +365,7 @@ bash "$repo_root/install.sh" "$u" > "$work/install-u.log" 2>&1 || { cat "$work/i
 check "CLAUDE.md 새로 만듦 (프로젝트 칸 틀)" "grep -q '<프로젝트 이름>' '$u/CLAUDE.md'"
 check "유니티 구간이 공통 구간 뒤에" "node -e \"const t=require('fs').readFileSync(process.argv[1],'utf8');process.exit(t.indexOf('arch:common:end')<t.indexOf('arch:unity:start')?0:1)\" '$(winpath "$u")/CLAUDE.md'"
 check "유니티 기본 보호 폴더" "grep -q 'Assets/_Project/' '$u/.claude/arch.json'"
+check "유니티 기본 테스트 경로" "grep -q 'Assets/\*\*/Tests/' '$u/.claude/arch.json'"
 bash "$repo_root/install.sh" "$u" > /dev/null 2>&1
 check "재설치해도 유니티 구간 한 번만" "[ \$(grep -c 'arch:unity:start' '$u/CLAUDE.md') -eq 1 ]"
 

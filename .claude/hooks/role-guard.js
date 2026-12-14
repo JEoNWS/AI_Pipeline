@@ -4,18 +4,27 @@
 //    파일 경로 없이 코드를 고치는 MCP 도구(blockedEditTools)도 메인 세션에는 통째로 막는다.
 // ② 서브에이전트(워커·검사)는 push하지 않는다.
 // ③ 서브에이전트는 워크트리 밖에서 커밋하지 않는다 (한 명씩 일할 때 커밋은 기획 에이전트가).
-// ④ 누구도 git commit --no-verify 로 커밋 게이트를 건너뛰지 않는다.
+// ④ 누구도 커밋 게이트를 건너뛰거나 끄지 않는다: git commit --no-verify (-n, 줄여 쓴 --no-veri,
+//    묶은 짧은 옵션 -nm·-an 포함), core.hooksPath 바꾸기 (git -c core.hooksPath=…, git config core.hooksPath …).
 // ⑤ 기획 에이전트는 주기 브랜치에 코드·데이터(gate.paths)를 저장하기 전에 목표 부합 검사(verifier) 통과를 거친다.
 //    커밋: 통과 기록(verify-record.js 가 브랜치마다 남김)이 없거나, 그 뒤에 바뀐 파일이 있으면 막는다.
 //    합치기: 워커 브랜치의 gate.paths 내용이 통과할 때 기록한 내용 지문(트리)과 다르면 막는다.
 //    끄기: .claude/arch.json review.requireVerifierBeforeSave = false
+//    또 워커 브랜치가 파이프라인 파일(protectedPaths)을 바꿨으면 합치기를 막는다 (이것은 끌 수 없다).
+// ⑥ 서브에이전트는 파이프라인 파일(protectedPaths: 훅, 설정, 에이전트 정의, CLAUDE.md 등)과
+//    git 폴더 안 파일(.git/arch/ 의 검사 기록 등)을 도구로 고치지 않는다.
+// ⑦ 서브에이전트는 기존 테스트(review.testPaths 에 맞고 기준 커밋에 이미 있는 파일)를 덧붙이기로만 고친다.
+//    기준 커밋: 워커 브랜치(cycle-NN-Txx)면 주기 브랜치와 갈라진 곳, 아니면 HEAD. 새 테스트 파일은 자유롭다.
+//    고쳐야 하는 기존 테스트는 기획이 사람 판정을 받아 <git 공통 폴더>/arch/test-edits.json 에 올린다
+//    (`node .claude/hooks/integrity.js allow-test <경로>`).
 //
 // 일하는 폴더: 훅이 받는 cwd 는 세션을 시작한 폴더라서, 명령 안의 `cd <경로> &&` 와 `git -C <경로>` 를 읽어
 // git 명령마다 실제로 일하는 폴더를 정한다 (③⑤). 변수가 든 경로처럼 정할 수 없으면 ③⑤는 막는다.
 // 메인 세션 구분: 훅 입력에 agent_id 가 있으면 서브에이전트, 없으면 메인 세션.
 // 설정: .claude/arch.json (없으면 아무것도 막지 않는다).
 // 예외: 사람이 세션을 <allowMainEditEnv>=1 로 띄우면 ①을 끈다.
-// 한계: 셸 명령으로 파일을 쓰는 것은 ①이 막지 못한다. 실수를 막는 장치이지 보안 경계가 아니다.
+// 한계: 셸 명령·스크립트로 파일을 쓰는 것은 ①⑥⑦이 막지 못한다. 그 결과는 diff 에 남으므로
+// 합칠 때 ⑤와 integrity.js 가 다시 본다. 실수를 막는 장치이지 보안 경계가 아니다.
 'use strict';
 
 const fs = require('fs');
@@ -26,7 +35,11 @@ const { execFileSync } = require('child_process');
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const GIT_PUSH = /\bgit\b[^|;&\n]*\spush\b/;
 const GIT_COMMIT = /\bgit\b[^|;&\n]*\scommit\b/;
-const GIT_COMMIT_NO_VERIFY = /\bgit\b[^|;&\n]*\scommit\b[^|;&\n]*\s(--no-verify|-n)\b/;
+// 명령을 git 호출로 나누지 못했을 때(sh -c "…" 안 등)만 쓰는 글자 검사.
+const GIT_COMMIT_NO_VERIFY = /\bgit\b[^|;&\n]*\scommit\b[^|;&\n]*\s(--no-v|-[a-zA-Z]*n)/;
+const HOOKS_PATH = /core\.hookspath/gi;
+// 설정에 protectedPaths 가 없을 때(3.4.0 전 설정)의 기본값. templates/arch.json 과 같게 둔다.
+const DEFAULT_PROTECTED = ['.claude/', '.githooks/', 'CLAUDE.md'];
 
 function deny(reason) {
   process.stdout.write(JSON.stringify({
@@ -179,13 +192,14 @@ function gitCalls(cmd, cwd) {
     }
     if (head === null || head === undefined || !/(^|[\\/])git(\.exe)?$/.test(head)) continue;
     let d = dir;
+    const opts = []; // git -c 이름=값, --config-env 이름=변수 의 값
     for (i++; i < seg.length; i++) {
       const a = seg[i];
       if (a === '-C') { d = resolveDir(d, seg[++i] === undefined ? null : seg[i]); continue; }
-      if (GIT_OPT_WITH_ARG.has(a)) { i++; continue; }
+      if (GIT_OPT_WITH_ARG.has(a)) { if (a === '-c' || a === '--config-env') opts.push(seg[i + 1]); i++; continue; }
       if (a === null || !a.startsWith('-')) break;
     }
-    if (i < seg.length) calls.push({ dir: d, sub: seg[i], args: seg.slice(i + 1) });
+    if (i < seg.length) calls.push({ dir: d, sub: seg[i], args: seg.slice(i + 1), opts });
   }
   return calls;
 }
@@ -264,6 +278,171 @@ function unverifiedReason(calls, cfg) {
   return null;
 }
 
+// ---------------------------------------------------------------- ④ 게이트 건너뛰기·끄기
+// git commit 의 짧은 옵션 중 뒤에 값이 오는 것 (-mfix, -uno 처럼 붙여 쓰면 그 뒤 글자는 값이다).
+const COMMIT_SHORT_WITH_VALUE = 'mFcCtuS';
+const COMMIT_OPT_WITH_ARG = new Set(['-m', '-F', '-c', '-C', '-t', '--message', '--file', '--author', '--date',
+  '--reuse-message', '--reedit-message', '--template', '--fixup', '--squash', '--trailer', '--cleanup',
+  '--pathspec-from-file']);
+
+// git commit 인자에 훅을 건너뛰는 옵션이 있으면 true. git 은 긴 옵션의 고유한 앞부분 줄임(--no-veri)과
+// 짧은 옵션 묶음(-nm, -an)을 받으므로 둘 다 본다.
+function commitSkipsHooks(args) {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === null || a === undefined) continue;
+    if (a === '--') break;
+    if (COMMIT_OPT_WITH_ARG.has(a)) { i++; continue; }
+    if (a.startsWith('--')) {
+      if (a.length >= 6 && '--no-verify'.startsWith(a)) return true;
+      continue;
+    }
+    if (!/^-[A-Za-z]/.test(a)) continue;
+    for (let k = 1; k < a.length; k++) {
+      if (a[k] === 'n') return true;
+      if (COMMIT_SHORT_WITH_VALUE.includes(a[k])) { if (k === a.length - 1) i++; break; }
+    }
+  }
+  return false;
+}
+
+// git config 호출이 값을 읽기만 하면 true.
+function isConfigRead(args) {
+  const words = args.filter((a) => typeof a === 'string');
+  if (words.some((a) => ['--get', '--get-all', '--get-regexp', '--list', '-l', 'get', 'list'].includes(a))) return true;
+  if (words.some((a) => /^--(unset|replace|add|remove|rename)/.test(a) || ['set', 'unset'].includes(a))) return false;
+  return words.filter((a) => !a.startsWith('-')).length === 1;
+}
+
+// 커밋 게이트를 건너뛰거나 끄는 명령이면 무엇인지, 아니면 null.
+function skipsGateReason(calls, cmd) {
+  const commits = calls.filter((c) => c.sub === 'commit');
+  if (commits.some((c) => commitSkipsHooks(c.args))) {
+    return 'git commit 의 --no-verify(-n, 줄여 쓴 --no-veri, 묶은 짧은 옵션 -nm·-an 포함)';
+  }
+  if (commits.length === 0 && GIT_COMMIT_NO_VERIFY.test(cmd)) return 'git commit --no-verify';
+  // core.hooksPath 가 나오는 곳이 모두 「git config core.hooksPath」 읽기가 아니면 막는다
+  // (git -c core.hooksPath=…, git config core.hooksPath <값>, --unset, 환경 변수, sh -c 안 등).
+  const mentions = (cmd.match(HOOKS_PATH) || []).length;
+  if (mentions) {
+    const reads = calls
+      .filter((c) => c.sub === 'config' && isConfigRead(c.args))
+      .reduce((n, c) => n + c.args.filter((a) => typeof a === 'string' && /^core\.hookspath$/i.test(a)).length, 0);
+    if (reads < mentions) return 'core.hooksPath 바꾸기 (git -c, git config, 환경 변수)';
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- ⑥⑦ 서브에이전트의 파일 쓰기
+const protectedList = (cfg) => (Array.isArray(cfg.protectedPaths) ? cfg.protectedPaths : DEFAULT_PROTECTED);
+
+// 파일이 속한 작업 트리(메인 폴더 또는 워크트리)의 맨 위와 그 안의 경로. 작업 트리 밖이면 top/rel 이 null.
+function locate(filePath, cwd) {
+  const abs = path.resolve(normalize(cwd), normalize(filePath));
+  let d = path.dirname(abs);
+  while (!fs.existsSync(d) && path.dirname(d) !== d) d = path.dirname(d);
+  const out = gitOut(['rev-parse', '--show-toplevel'], d);
+  if (!out) return { abs, top: null, rel: null };
+  const top = normalize(out.trim());
+  const rel = path.relative(top, abs).split(path.sep).join('/');
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return { abs, top: null, rel: null };
+  return { abs, top, rel };
+}
+
+// 간단한 glob: ** 는 폴더 여러 단계, * 는 한 단계 안, / 로 끝나면 그 아래 전부.
+function globRe(g) {
+  let s = '';
+  for (let i = 0; i < g.length; i++) {
+    const c = g[i];
+    if (c === '*' && g[i + 1] === '*') { s += '.*'; i++; if (g[i + 1] === '/') i++; }
+    else if (c === '*') s += '[^/]*';
+    else if (c === '?') s += '[^/]';
+    else s += escapeRe(c);
+  }
+  return new RegExp(`^${s}${g.endsWith('/') ? '' : '$'}`);
+}
+const matchesAny = (rel, globs) => globs.some((g) => { try { return globRe(g).test(rel); } catch { return false; } });
+
+function archFile(cwd, name) {
+  const c = gitOut(['rev-parse', '--git-common-dir'], cwd);
+  return c ? path.join(path.resolve(normalize(cwd), c.trim()), 'arch', name) : null;
+}
+
+// ⑦ 기준 커밋: 워커 브랜치(cycle-NN-Txx)면 주기 브랜치와 갈라진 곳, 아니면 HEAD.
+function baseRev(top, cfg) {
+  const branch = (gitOut(['branch', '--show-current'], top) || '').trim();
+  const m = new RegExp(`^(${escapeRe(cfg.cycleBranchPrefix || 'cycle-')}\\d+)-\\S+$`).exec(branch);
+  if (m) {
+    const mb = gitOut(['merge-base', 'HEAD', m[1]], top);
+    if (mb) return mb.trim();
+  }
+  return 'HEAD';
+}
+
+// 도구 호출이 원래 글을 그대로 두고 덧붙이기만 하면 true.
+function onlyAdds(tool, args, abs) {
+  const keeps = (o, n) => typeof o === 'string' && o !== '' && typeof n === 'string' && n.includes(o);
+  if (tool === 'Edit') return keeps(args.old_string, args.new_string);
+  if (tool === 'MultiEdit') return Array.isArray(args.edits) && args.edits.every((e) => keeps(e.old_string, e.new_string));
+  if (tool === 'Write') {
+    let cur;
+    try { cur = fs.readFileSync(abs, 'utf8'); } catch { return false; }
+    return keeps(cur, args.content);
+  }
+  return false;
+}
+
+// ⑥⑦ 서브에이전트의 쓰기를 막을 이유, 없으면 null.
+function subagentWriteReason(tool, args, cwd, cfg) {
+  const file = args.file_path || args.notebook_path;
+  if (!file) return null;
+  const { abs, top, rel } = locate(file, cwd);
+  if (abs.split(/[\\/]/).includes('.git')) {
+    return `[역할 가드 ⑥] 서브에이전트는 git 폴더 안 파일(${abs})을 고치지 않습니다. 검사 기록과 허가 목록은 기획 에이전트가 다룹니다.`;
+  }
+  if (!top) return null; // 저장소 밖(검사의 임시 사본 등)
+  if (underAny(rel, protectedList(cfg))) {
+    return `[역할 가드 ⑥] 서브에이전트는 파이프라인 파일(${rel})을 고치지 않습니다. `
+      + '꼭 바꿔야 하면 그 티켓을 「미룸」으로 보고하세요. 기획 에이전트와 사람이 정합니다.';
+  }
+  const testPaths = (cfg.review && Array.isArray(cfg.review.testPaths)) ? cfg.review.testPaths : [];
+  if (!testPaths.length || !matchesAny(rel, testPaths)) return null;
+  const base = baseRev(top, cfg);
+  if (gitOut(['cat-file', '-e', `${base}:${rel}`], top) === null) return null; // 이번에 새로 만든 테스트
+  if (onlyAdds(tool, args, abs)) return null;
+  let allowed = [];
+  try { allowed = JSON.parse(fs.readFileSync(archFile(top, 'test-edits.json'), 'utf8')).paths || []; } catch { allowed = []; }
+  if (allowed.includes(rel)) return null;
+  return `[역할 가드 ⑦] ${rel} 은(는) 기존 테스트라 덧붙이기만 할 수 있습니다 (단정 바꾸기·지우기·건너뛰기 금지). `
+    + '티켓과 모순되면 고치지 말고 「테스트 충돌」로 그 티켓을 미뤄 보고하세요. '
+    + '사양이 바뀐 것이면 기획 에이전트가 사람 판정을 받아 허가 목록에 올립니다.';
+}
+
+// ⑤ 워커 브랜치가 파이프라인 파일을 바꿨으면 그 이유, 아니면 null. (requireVerifierBeforeSave 와 상관없이 본다)
+function protectedMergeReason(calls, cfg) {
+  const prot = protectedList(cfg).map((p) => p.replace(/\/$/, '')).filter(Boolean);
+  if (!prot.length) return null;
+  const prefix = escapeRe(cfg.cycleBranchPrefix || 'cycle-');
+  const cycleRe = new RegExp(`^${prefix}\\d+$`);
+  const workerRe = new RegExp(`^${prefix}\\d+-\\S+$`);
+  for (const c of calls) {
+    if (c.sub !== 'merge' || c.dir === null) continue;
+    if (c.args.some((a) => a === '--abort' || a === '--quit' || a === '--continue')) continue;
+    const branch = (gitOut(['branch', '--show-current'], c.dir) || '').trim();
+    if (!cycleRe.test(branch)) continue;
+    for (const target of c.args.filter((a) => a !== null && workerRe.test(a))) {
+      const base = (gitOut(['merge-base', 'HEAD', target], c.dir) || '').trim();
+      if (!base) continue;
+      const changed = (gitOut(['diff', '--name-only', base, target, '--', ...prot], c.dir) || '').split(/\r?\n/).filter(Boolean);
+      if (changed.length) {
+        return `워커 브랜치 ${target} 가 파이프라인 파일을 바꿨습니다 (${changed.slice(0, 3).join(', ')}${changed.length > 3 ? ', …' : ''}). `
+          + '합치지 말고 그 티켓을 「범위 밖 수정」으로 미뤄 보고하세요';
+      }
+    }
+  }
+  return null;
+}
+
 let raw = '';
 process.stdin.on('data', (c) => { raw += c; });
 process.stdin.on('end', () => {
@@ -300,19 +479,29 @@ process.stdin.on('end', () => {
     }
   }
 
-  if (tool !== 'Bash') process.exit(0);
+  const cwd = input.cwd || root;
 
-  // ④
-  if (GIT_COMMIT_NO_VERIFY.test(cmd)) {
-    deny('[역할 가드 ④] git commit --no-verify 로 커밋 게이트를 건너뛰지 않습니다. '
-      + '게이트가 실패하면 원인을 고치거나, 그 티켓을 미뤄 두고 보고하세요.');
+  // ⑥⑦
+  if (!isMain && EDIT_TOOLS.has(tool)) {
+    const why = subagentWriteReason(tool, args, cwd, cfg);
+    if (why) deny(why);
   }
 
-  const cwd = input.cwd || root;
+  if (tool !== 'Bash') process.exit(0);
+
   const calls = gitCalls(cmd, cwd);
+
+  // ④
+  const skip = skipsGateReason(calls, cmd);
+  if (skip) {
+    deny(`[역할 가드 ④] ${skip} 로 커밋 게이트를 건너뛰거나 끄지 않습니다. `
+      + '게이트가 실패하면 원인을 고치거나, 그 티켓을 미뤄 두고 보고하세요. 훅 설정은 사람이 바꿉니다.');
+  }
 
   // ⑤
   if (isMain) {
+    const prot = protectedMergeReason(calls, cfg);
+    if (prot) deny(`[역할 가드 ⑤] ${prot}.`);
     const why = unverifiedReason(calls, cfg);
     if (why) {
       deny(`[역할 가드 ⑤] ${why}. 주기 브랜치에 코드·데이터를 저장하기 전에 목표 부합 검사(subagent_type: verifier)를 `

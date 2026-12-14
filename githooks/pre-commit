@@ -6,12 +6,15 @@ if [ -x "$here/pre-commit.project" ]; then
   "$here/pre-commit.project" "$@" || exit $?
 fi
 
+# 게이트는 메인 작업 폴더(git 공통 폴더의 부모)의 것을 먼저 쓴다.
+# 워크트리 안의 사본은 그 워크트리에서 일하는 워커가 고칠 수 있기 때문이다.
 top="$(git rev-parse --show-toplevel)"
-gate="$top/.claude/hooks/commit-gate.js"
+common="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
+gate="$common/.claude/hooks/commit-gate.js"
+[ -f "$gate" ] || gate="$top/.claude/hooks/commit-gate.js"
 if [ ! -f "$gate" ]; then
-  # 워크트리에 아직 커밋되지 않은 설치본이면 원래 저장소의 것을 쓴다.
-  common="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
-  gate="$common/.claude/hooks/commit-gate.js"
+  # 장치가 사라졌을 때 조용히 통과하지 않는다.
+  echo "[커밋 게이트] .claude/hooks/commit-gate.js 가 없어 커밋을 막았습니다. 묶음을 다시 설치하세요 (install.sh 또는 /arch-update)." >&2
+  exit 1
 fi
-[ -f "$gate" ] || exit 0
 exec node "$gate"
