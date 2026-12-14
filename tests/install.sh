@@ -65,7 +65,7 @@ check "CLAUDE.md 원래 내용이 남음" "grep -q '프로젝트 고유 규칙 �
 check "CLAUDE.md 공통 구간이 한 번만" "[ \$(grep -c 'arch:common:start' '$dest/CLAUDE.md') -eq 1 ]"
 check "유니티가 아니면 유니티 구간 없음" "! grep -q 'arch:unity:start' '$dest/CLAUDE.md'"
 check "있던 결정 로그를 덮어쓰지 않음" "grep -q '지우면 안 되는 결정' '$dest/docs/decision-log.md'"
-for d in core-fun.md tests.md tickets/README.md tickets/TEMPLATE.md; do
+for d in core-fun.md tests.md data-map.md tickets/README.md tickets/TEMPLATE.md; do
   check "문서 틀 docs/$d 생김" "[ -f '$dest/docs/$d' ]"
 done
 check "core.hooksPath 가 메인 폴더 .githooks 의 절대 경로" "[ \"\$(cd \"\$(git -C '$dest' config core.hooksPath)\" && pwd)\" = \"\$(cd '$dest/.githooks' && pwd)\" ]"
