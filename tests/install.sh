@@ -255,6 +255,36 @@ check "⑤ 검사를 통과했어도 파이프라인 파일을 바꾼 워커 브
 git -C "$dest" checkout -q main
 git -C "$dest" branch -q -D cycle-03 cycle-03-T01 cycle-03-T02
 
+# ---------------------------------------------------------------- 주기 끝 보고 원본
+echo "주기 끝 보고 원본 (judgment-sources.js)"
+rep="$dest/docs/tickets/cycle-04.md"
+git -C "$dest" checkout -q -b cycle-04
+mkdir -p "$dest/docs/tickets"
+printf '# 주기 04\n' > "$rep"
+git -C "$dest" add docs/tickets/cycle-04.md && git -C "$dest" commit -q -m start
+printf '\n### [9] 사람 판정 필요: 화면이 같은 계산을 함 (오늘)\n- 문제: 두 곳에서 계산\n' >> "$dest/docs/decision-log.md"
+git -C "$dest" add docs/decision-log.md && git -C "$dest" commit -q -m judge
+printf '%s' '{"hook_event_name":"SubagentStop","agent_type":"cleanup-reviewer","agent_id":"c1","cwd":"'"$root"'","last_assistant_message":"C1 메모: 같은 계산 두 곳"}' | node "$dest/.claude/hooks/verify-record.js"
+printf '\n## 주기 끝 보고 (오늘)\n\n판정할 것: 없음\n' >> "$rep"
+git -C "$dest" add docs/tickets/cycle-04.md
+check "원본 블록 없이 주기 끝 보고 커밋 거부" "! git -C '$dest' commit -q -m report >/dev/null 2>&1"
+(cd "$dest" && node .claude/hooks/judgment-sources.js collect main) > "$work/src.md"
+check "원본: 결정 로그의 「사람 판정 필요」가 들어감" "grep -q '사람 판정 필요: 화면이 같은 계산을 함' '$work/src.md'"
+check "원본: 코드 정리 검사 보고 전문이 들어감" "grep -q 'C1 메모: 같은 계산 두 곳' '$work/src.md'"
+cp "$rep" "$work/rep.md"
+cat "$work/src.md" >> "$rep"
+sed -i '/C1 메모/d' "$rep"
+git -C "$dest" add docs/tickets/cycle-04.md
+check "원본 블록을 고치면(지적을 빼면) 커밋 거부" "! git -C '$dest' commit -q -m report >/dev/null 2>&1"
+cat "$work/rep.md" "$work/src.md" > "$rep"
+echo '- 더 적음' >> "$dest/docs/decision-log.md"
+git -C "$dest" add docs/tickets/cycle-04.md docs/decision-log.md
+check "결정 로그를 보고와 같은 커밋에 넣으면 거부" "! git -C '$dest' commit -q -m report >/dev/null 2>&1"
+git -C "$dest" reset -q docs/decision-log.md && git -C "$dest" checkout -q -- docs/decision-log.md
+check "원본을 그대로 붙이면 주기 끝 보고 커밋 통과" "git -C '$dest' commit -q -m report >/dev/null 2>&1"
+git -C "$dest" checkout -q main
+git -C "$dest" branch -q -D cycle-04
+
 # ---------------------------------------------------------------- ⑤ 목표 부합 검사를 거쳐야 저장
 echo "검사를 거쳐야 저장 (⑤)"
 record() { printf '%s' "$1" | node "$dest/.claude/hooks/verify-record.js"; }

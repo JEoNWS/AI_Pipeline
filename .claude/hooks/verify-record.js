@@ -10,6 +10,9 @@
 //
 // 기록: <git 공통 폴더>/arch/verified.json
 //   { "targets": { "<브랜치>": { "pass": 밀리초, "tree": 트리 해시, "line": 첫 줄 } } }
+// 검사 보고 전문: verifier, cleanup-reviewer, security-reviewer 가 끝날 때마다 보고 전문을
+//   <git 공통 폴더>/arch/reports.jsonl 에 한 줄씩 남긴다 ({ at, agent, text }). judgment-sources.js 가
+//   주기 끝 보고의 원본으로 모은다 (기획이 사람에게 올릴 것을 빠뜨리지 못하게).
 // 한계: 실수를 막는 장치이지 보안 경계가 아니다.
 'use strict';
 
@@ -46,6 +49,28 @@ function verdictFromTranscript(file) {
   }
   return found;
 }
+
+// 보고 전문: 마지막 글, 비어 있으면 서브에이전트 기록의 마지막 SubagentHandback 보고나 마지막 assistant 글.
+function reportText(input) {
+  const last = String(input.last_assistant_message || '').trim();
+  if (last || !input.agent_transcript_path) return last;
+  let text;
+  try { text = fs.readFileSync(input.agent_transcript_path, 'utf8'); } catch { return ''; }
+  let found = '';
+  for (const row of text.split(/\r?\n/)) {
+    let entry;
+    try { entry = JSON.parse(row); } catch { continue; }
+    const content = entry && entry.type === 'assistant' && entry.message && entry.message.content;
+    if (!Array.isArray(content)) continue;
+    for (const block of content) {
+      if (block && block.type === 'tool_use' && block.name === 'SubagentHandback' && block.input && block.input.message) found = block.input.message;
+      else if (block && block.type === 'text' && block.text && block.text.trim()) found = block.text;
+    }
+  }
+  return String(found).trim();
+}
+
+const REPORT_AGENTS = ['verifier', 'cleanup-reviewer', 'security-reviewer'];
 
 function git(args, cwd, env) {
   try {
@@ -90,7 +115,7 @@ process.stdin.on('data', (c) => { raw += c; });
 process.stdin.on('end', () => {
   let input;
   try { input = JSON.parse(raw); } catch { process.exit(0); }
-  if (input.agent_type !== 'verifier') process.exit(0);
+  if (!REPORT_AGENTS.includes(input.agent_type)) process.exit(0);
 
   const cwd = input.cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd();
   let common;
@@ -102,6 +127,14 @@ process.stdin.on('end', () => {
     process.exit(0);
   }
   const dir = path.join(path.resolve(cwd, common), 'arch');
+  const text = reportText(input);
+  if (text) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.appendFileSync(path.join(dir, 'reports.jsonl'), `${JSON.stringify({ at: Date.now(), agent: input.agent_type, text })}\n`);
+    } catch { /* 못 남기면 원본에서 빠질 뿐 */ }
+  }
+  if (input.agent_type !== 'verifier') process.exit(0);
   const file = path.join(dir, 'verified.json');
   let line = firstLine(input.last_assistant_message);
   if (!/판정/.test(line) && input.agent_transcript_path) {

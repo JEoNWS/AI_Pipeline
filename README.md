@@ -86,6 +86,7 @@ bash <이 저장소 경로>/install.sh <프로젝트 경로>
 | ⑦ 서브에이전트는 기존 테스트(`review.testPaths`, 기준 커밋에 있던 파일)를 덧붙이기로만 고친다 | `role-guard.js`. 사람이 판정한 파일만 허가 목록(`integrity.js allow-test`)으로 풀린다 |
 | 훅·에이전트 정의·묶음 스킬·설정·훅 폴더는 누구도 편집 도구로 고치지 않는다 | `.claude/settings.json` `permissions.deny` (사람이 편집기에서, 또는 설치기가 쓴다) |
 | 게이트가 실패한 코드는 커밋하지 않는다. 게이트 장치·설정·명령이 없으면 막힌다 | git `pre-commit` → `.claude/hooks/commit-gate.js`. `core.hooksPath`는 메인 작업 폴더 훅 폴더의 절대 경로이고, 게이트와 설정도 메인 작업 폴더 것을 먼저 읽는다 (워크트리 사본은 워커가 고칠 수 있다). 커밋에 안 들어가는 코드·데이터 변경이 작업 폴더에 있으면 경고 |
+| 사람에게 올릴 것을 기획이 빠뜨리지 않는다 | `.claude/hooks/judgment-sources.js`: 검사 보고 전문(`verify-record.js`가 verifier·cleanup-reviewer·security-reviewer 보고를 `<git 공통 폴더>/arch/reports.jsonl`에 남김), 이번 주기 결정 로그의 「사람 판정 필요」, 두 번 이상 나온 교훈, 주기 전체 무결성 검사를 모아 주기 끝 보고에 붙인다. 커밋 훅이 원본이 없거나 고쳐졌으면 그 보고 커밋을 막는다 |
 | 합치기 전에 기존 테스트 약화·테스트 수 감소를 사람에게 올린다 | `.claude/hooks/integrity.js check <워커 브랜치>` (기획이 돌림. 막지 않고 「판정할 것」으로 표시. 셸로 고친 것도 diff에 남는다) |
 | 검사 에이전트는 고치지 않는다 | 에이전트 정의의 `tools` |
 

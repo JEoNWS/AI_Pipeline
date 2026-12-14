@@ -13,7 +13,7 @@
     ],
     "SubagentStop": [
       {
-        "matcher": "verifier",
+        "matcher": "verifier|cleanup-reviewer|security-reviewer",
         "hooks": [
           {
             "type": "command",
