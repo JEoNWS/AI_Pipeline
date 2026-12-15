@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | 1. pstack과의 차이 | `README.md` 맨 위(제목 바로 아래) | 제목의 "(4판)"을 "(4.0)"으로 바꾸고, 바로 아래 안내 한 줄: 새 4판은 https://github.com/JEoNWS/pstack, 이 저장소는 이전 방식. 그 아래 절 「pstack 포크와 다른 점」: 표 한 장(바탕, 사람이 정하는 곳, 작업 단위, 구현, 검증, 강제 장치, 반복 실수 처리, main 합치기, 설치, 보고, 보이는 곳)과 mermaid 플로차트 두 개(이 저장소의 주기 흐름: 캐묻기→구조 승인→워커→검증→주기 브랜치 합치기→보고→사람이 main / pstack: `/poteto-mode`→플레이북→Orca 워커→PR→GitHub 자동 시험→사람이 main). pstack 쪽은 지금 JEoNWS/pstack main에 실제로 있는 것만 쓰고, 정했지만 아직 안 넣은 것(모든 PR 독립 검증, PR 형식 검사, 사람이 바로잡으면 `correct` 자동)은 표에 "예정"으로 표시. 사실마다 이 저장소 파일이나 pstack 파일에서 확인 | 표의 사실이 두 저장소 파일과 맞고(이 저장소 `README.md`·`.claude/`·`githooks/`, pstack `skills/poteto-mode/SKILL.md`·`worker.md`·`playbooks/`·`harness/orca.md`), mermaid 블록이 문법 오류 없이 그려진다(`npx -y @mermaid-js/mermaid-cli`로 렌더 성공 또는 그에 준하는 검사). 기존 README 줄은 제목 줄 말고 지워지지 않는다 |
 
-사람 승인:
+사람 승인: 2026-12-15 「ㅇㅇ」
 
 ## 보고
 | 기능 | 결과 | 확인한 것 (명령과 실패 수) | 사람이 볼 것 |
