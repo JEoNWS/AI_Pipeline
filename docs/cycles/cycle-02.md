@@ -13,3 +13,4 @@
 ## 보고
 | 기능 | 결과 | 확인한 것 (명령과 실패 수) | 사람이 볼 것 |
 | --- | --- | --- | --- |
+| 1. 설치 칸 고치기 | 통과, 합침 (검증 1회) | `rg "main에는 아직 없다" README.md`: 고치기 전 1건 → 0건. pstack origin/main(bc99ee0) README 5줄 「Install this fork」, 8줄 명령이 우리 README와 글자까지 같음. 바뀐 줄은 README 19줄 하나 | 없음 |
