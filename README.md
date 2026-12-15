@@ -1,153 +1,64 @@
-# AI 개발 아키텍쳐
+# AI 개발 아키텍쳐 (4판)
 
-AI 코딩 에이전트로 게임을 만들 때 쓰는 개발 구조를 프로젝트에 한 번에 설치하는 묶음이다. Notion 「AI 개발 아키텍쳐 (3판)」을 Claude Code에서 돌아가는 파일로 옮겼다. 다른 묶음 없이 혼자 설치된다.
+AI 코딩 에이전트와 사람이 함께 게임을 만드는 흐름을 프로젝트에 까는 묶음이다. 사람은 무엇을 만들지, 재미, 범위, main 합치기를 맡고, 에이전트는 그 사이를 맡는다. 약속 대신 장치로, 장치를 못 만드는 곳은 사람 자리로 둔다.
 
-> 사람은 앞(무엇을 왜 만들지)과 뒤(재미있는지)를 맡고, 가운데(구현과 검증)는 AI가 자동 게이트 아래에서 돌린다. 사람에게 묻는 것은 앞과 뒤에 모으고, 가운데에서는 답을 기다리며 멈추지 않는다.
+## 흐름
+
+| 단계 | 누가 | 무엇 |
+| --- | --- | --- |
+| 1. 캐묻기 | 기획 ↔ 사람 | 뭘 만들지 정한다 |
+| 2. 구조 | 기획 → 사람 승인 | 어디에 어떻게 넣을지 `docs/cycles/cycle-NN.md`에 적고 승인받아 승인 줄을 커밋한다 |
+| 3. 구현 | 워커 (기능마다, 워크트리에서) | 작동하는지 보는 테스트 하나 → 구현. 코드는 포니테일 |
+| 4. 검증 | 검증 에이전트 | 구조대로인지, 테스트가 진짜 잡는지 본다 |
+| 5. 합치기·보고 | 기획 → 사람 | 주기 브랜치 `cycle-NN`에 합치고 표 한 장. main은 사람이 합친다 |
+
+## 무엇이 막나
+
+| 규칙 | 장치 |
+| --- | --- |
+| 기획은 코드를 쓰지 않는다 | 메인 세션이 기획 에이전트로 뜨고(`settings.json` `agent`), 편집 도구가 없다 |
+| 검증은 코드를 고치지 않는다 | 검증 에이전트에 편집 도구가 없다 |
+| 코드는 워커 브랜치 합치기로만 주기 브랜치에 들어온다 | 커밋 훅이 주기 브랜치의 보호 경로(`codePaths` ∪ `testPaths`) 직접 커밋을 막는다 |
+| 구조를 사람이 승인한 뒤에 작업한다 | 커밋 훅: 에이전트가 워커 브랜치에 보호 경로를 커밋하려면, 가장 가까운 진행 중인 주기 브랜치에서 그 `사람 승인:` 줄이 커밋된 뒤에 갈라졌어야 한다 |
+| 구조를 사람이 승인한 뒤에 합친다 | 합치기 검사가 합치기 전 주기 브랜치에 커밋된 `cycle-NN.md`의 `사람 승인: <내용>` 줄(같은 줄에 내용)을 본다 |
+| 검증을 통과한 내용만 합친다 | 검증 통과 때 브랜치 내용 지문을 기록(`SubagentStop` 훅), 합치기 검사가 대조. 합치기 결과가 git 자동 합치기와 같은지도 본다(손으로 푼 충돌이 여기서 걸린다) |
+| 기획은 합치기 충돌을 손으로 풀지 않는다 | `PostToolUse` 훅(Bash 뒤): 주기 브랜치의 합치기가 충돌로 멈춰 있으면 `git merge --abort` 하고 같은 워커에게 풀게 하라고 알린다 |
+| 기존 테스트 줄을 지우지 않는다 | 합치기 검사. 사람이 허락하면 `테스트 변경 승인: <파일>` 줄(경로가 정확히 맞아야 한다. 여럿이면 쉼표나 공백으로 나눈다) |
+| 빌드·테스트가 실패하면 커밋하지 않는다 | 커밋 훅 (`arch.json` `commands`). 보호 경로가 바뀐 커밋마다 |
+| main은 사람이 합친다 | 커밋 훅이 에이전트의 main·master 커밋과 합치기 커밋을 모두 막는다. `merge.ff=false`라 `git merge`도 커밋 훅을 거치고, `--ff-only`는 `permissions.deny`가 막는다 |
+| 설정이 잘못되면 열리지 않는다 | `codePaths`·`testPaths`·`commands`가 배열이 아니거나 `codePaths`가 비면 문서 커밋까지 막는다 |
+| 게이트를 끄지 않는다 | `permissions.deny` (`--no-verify`, `-n`, `core.hooksPath`) |
+| 재미, 범위, main 합치기 | 사람 |
+
+에이전트는 `CLAUDECODE=1`(Claude Code가 실행한 명령)로 알아본다. 경로는 모두 `git -z`로 받아 한글 경로도 똑같이 본다.
+
+### 한계
+
+- 이 장치는 **실수를 막는다.** 작정한 우회는 막지 않는다: cherry-pick·rebase·reset·`update-ref`로 브랜치 옮기기, `GIT_*` 환경 변수나 `CLAUDECODE`를 바꾼 명령, 훅(`.githooks/`, `.claude/hooks/gate.js`·`gate/`)이나 기록(`.git/arch-verified/`) 고치기.
+- 기획이 승인된 주기에서 자기 브랜치를 만들어 Bash로 코드를 쓰면 워커로 통과한다(합칠 때 검증은 거친다).
+- `CLAUDECODE=1`에 기대는 검사(승인 전 작업, main)는 Codex 등 다른 에이전트나 사람의 터미널에는 적용되지 않는다.
+- 충돌 자동 되돌리기는 Bash 호출이 끝난 뒤에 돈다. 그래서 한 명령 안에서 `git merge …; …; git commit`처럼 이어 쓰면 못 잡는다.
+- 원격 main은 GitHub 브랜치 보호가 맡는다.
+- 최종 보고와 캐묻기는 지시문(`planner.md`)으로 지킨다.
+
+## 설치·업데이트
 
 ```bash
-# 설치할 프로젝트 루트에서
-rm -rf /tmp/ai-arch && git clone --depth 1 https://github.com/JEoNWS/AI_Pipeline.git /tmp/ai-arch && bash /tmp/ai-arch/install.sh && rm -rf /tmp/ai-arch
-# 또는 로컬 사본에서
-bash <이 저장소 경로>/install.sh <프로젝트 경로>
+bash install.sh <프로젝트 폴더>
 ```
 
-설치한 뒤 **새 Claude Code 세션**에서 `/arch-setup`을 한 번 부른다. 저장소를 읽고 프로젝트마다 다른 값을 채우고, 모르는 것만 묻는다.
+- 설치 커밋은 사람이 터미널에서 한다. Claude Code 안에서는 main 커밋이 막힌다.
+- 요구 사항: git 2.38 이상(합치기 검사가 `git merge-tree --write-tree`를 쓴다. 낮으면 설치하지 않는다), Node.js.
+- 에이전트 셋, 게이트(입구 `gate.js`와 기능별 모듈 `gate/`), git 훅 둘(`pre-commit`, `pre-merge-commit`)을 복사하고 `settings.json`에 묶음 설정을 합친다(묶음 훅 항목만 갈아 끼우고 다른 훅은 그대로). `core.hooksPath`를 절대 경로로, `merge.ff`를 `false`로 둔다.
+- 원래 훅(설치 전 훅 폴더 `core.hooksPath`, 없으면 `.git/hooks`의 것과 `.githooks`에 이미 있던 것)은 `.githooks`에 남긴다. 묶음 훅과 이름이 같으면 `<이름>.project`가 되어 묶음 훅보다 먼저 돌고, 다른 이름(Git LFS의 `pre-push` 등)은 그대로 복사한다. 묶음 훅(`# arch-gate` 표지)은 다시 설치할 때 옮기지 않는다.
+- `.claude/arch.json`은 없을 때만 틀을 놓는다. `codePaths`(코드·데이터 폴더), `testPaths`(테스트 폴더, `*` 가능), `commands`(빌드·테스트)를 채운다.
+- 코드 스타일은 포니테일 플러그인: `/plugin marketplace add DietrichGebert/ponytail` → `/plugin install ponytail@ponytail`.
+- 기획의 도구 목록(`planner.md` `tools`)에 없는 MCP 도구는 기획이 못 쓴다. 필요한 읽기 도구는 거기 더한다. `mcp__plannotator__*`는 Plannotator 플러그인의 Inbox 도구(사람에게 묻고 보고하는 창)이고, 플러그인이 없으면 쓰이지 않는다.
 
-## 요약
-
-| | |
-| --- | --- |
-| **무엇이 설치되나** | 스킬 5개, 에이전트 정의 4개, 역할 훅과 검사 기록 훅, 커밋 훅, `CLAUDE.md` 공통 규칙, 문서 틀 |
-| **어디에** | `.claude/skills`, `.claude/agents`, `.claude/hooks`, `.claude/settings.json`(hooks만 병합), `.claude/arch.json`, `CLAUDE.md`, `docs/`, git 훅 폴더 |
-| **덮어쓰지 않는 것** | `CLAUDE.md` 프로젝트 칸, `.claude/arch.json`의 값, `docs/` 아래 있던 문서, 프로젝트 고유 스킬, 원래 git 훅 |
-| **업데이트** | 같은 명령을 다시 실행하거나, Claude Code 안에서 `/arch-update` |
-| **필요한 것** | bash(Windows는 Git Bash), git, node |
-| **적용 시점** | 새 Claude Code 세션부터 |
-
-## 한 주기
-
-```text
-/arch-plan <요청>
-   ├─ 시작 전 확인 (작업 폴더 깨끗? 진행 중인 주기 없음? 게이트 명령 있음?)
-   ├─ 캐묻기 ─────────────── 여기서만 묻는다
-   ├─ 크면 → 정할 것 목록 (docs/decide/) 만들고 멈춤
-   └─ 마지막 질문: 티켓 묶음 표 → 이대로 / 조정  = 시작 승인
-                                   │
-/arch-cycle  (승인 뒤 그대로 이어서) ──── 여기서부터는 기다리지 않는다
-   ├─ cycle-NN 브랜치 (main, 또는 합치기 대기 중인 앞 주기 위에)
-   ├─ 티켓마다: 워커 → 목표 부합 검사 → 기획이 게이트 → 저장
-   │     (워크트리 티켓은 고정 슬롯에서 동시에: 앞 티켓이 합쳐지는 대로 띄우고,
-   │      끝난 것부터 검사도 동시에, 통과한 순서대로 하나씩 합침)
-   ├─ 막힌 티켓만 미뤄 둠, 질문은 모음
-   │     (주기를 멈추는 것은 둘뿐: main·되돌릴 수 없는 일·유료 의존성이 필요할 때,
-   │      저장 없이 티켓이 2번 연속 미뤄졌을 때 → 바로 보고)
-   ├─ 주기 끝: 코드 정리 검사, (서버·네트워크가 바뀌었으면) 보안 검사, 게이트, 빌드
-   └─ 주기 끝 보고를 cycle-NN.md에 커밋 = 합치기 대기
-         → 사람: 플레이테스트, 질문에 답, main에 합침
-         → 그동안 다음 /arch-plan 은 이 주기 위에 쌓아서 돈다 (합치기 대기는 한 번에 하나)
-```
-
-「진행 중」과 「합치기 대기」는 상태 파일 없이 git으로만 가른다: main에 안 합친 `cycle-NN` 브랜치의 `docs/tickets/cycle-NN.md`에 `## 주기 끝 보고`가 있으면 합치기 대기, 없으면 진행 중.
-
-## 스킬
-
-| 스킬 | 언제 | 하는 일 |
-| --- | --- | --- |
-| `/arch-plan <요청>` | 새 기능, 플레이 피드백 | 캐물어 결정을 잠그고, 티켓 묶음을 승인받고, 티켓 파일을 쓰고, `arch-cycle`로 이어 간다 |
-| `/arch-plan docs/decide/<이름>.md` | 정할 것 목록을 풀 때 | 풀 수 있는 항목 하나를 맡아 종류(조사 / 시제품 / 캐묻기 / 작업)대로 풀고, 다 풀리면 티켓 묶음으로 이어 간다 |
-| `/arch-correct [실수]` | 같은 지적이 두 번 나왔을 때 | 반복 실수를 분류하고, 고른 하나를 구조 → 타입 → 검사 → 테스트 중 가장 높은 단계에서 막는 티켓 묶음을 만든다. 예전 실수 코드로 잡히는지 증명이 완료 조건 |
-| `/arch-cycle [cycle-NN]` | 승인된 묶음을 돌릴 때, 끊긴 주기를 이어 갈 때 | 주기 브랜치에서 티켓을 끝까지 돌리고 주기 끝 보고를 한다 |
-| `/arch-setup` | 설치 직후 한 번 | `.claude/arch.json`과 `CLAUDE.md` 프로젝트 칸을 채우고, 원래 규칙과 겹치는 곳을 정리하고, 훅이 막는지 확인한다 |
-| `/arch-update` | 묶음이 바뀌었을 때 | 최신판을 다시 설치한다 |
-
-모두 사람이 부를 때만 돈다 (`disable-model-invocation: true`).
-
-## 에이전트
-
-| 에이전트 | 역할 | 고칠 수 있나 |
-| --- | --- | --- |
-| 기획 (메인 세션) | 캐묻기, 티켓 배분, 게이트 직접 실행, 저장·합치기, 결정 로그, 보고 | 문서만. 코드·데이터는 훅이 막음 |
-| `worker` | 티켓 하나를 TDD로 | 예. 커밋은 워크트리 안에서만, push 금지 |
-| `verifier` | 목표 부합 검사, 티켓마다. 규칙 티켓은 깊게(변이까지), 화면·연출 티켓은 버그·규칙 위반·범위 밖만 | 아니요 (수정 도구 없음) |
-| `cleanup-reviewer` | 코드 정리 검사, 주기 끝 한 번 | 아니요 |
-| `security-reviewer` | 보안 검사, 서버·네트워크가 바뀐 주기 끝 | 아니요 |
-
-## 장치로 막는 것
-
-| 규칙 | 무엇이 막나 |
-| --- | --- |
-| ① 기획은 `plannerProtected` 폴더를 직접 고치지 않는다 (경로 없는 편집 MCP 도구도) | `.claude/hooks/role-guard.js` (PreToolUse 훅) |
-| ② 서브에이전트는 push하지 않는다 | `role-guard.js` |
-| ③ 서브에이전트는 워크트리 밖에서 커밋하지 않는다 | `role-guard.js` (`git rev-parse`로 연결된 워크트리인지 봄) |
-| ④ 누구도 `--no-verify`로 게이트를 건너뛰지 않는다 | `role-guard.js` |
-| ⑤ 기획은 목표 부합 검사 통과 없이 주기 브랜치에 코드·데이터를 저장(커밋·워커 브랜치 합치기)하지 않는다 | `.claude/hooks/verify-record.js` (SubagentStop 훅, `verifier` 보고 첫 줄을 브랜치마다 기록) + `role-guard.js` (통과 뒤에 바뀐 파일·커밋이 있으면 거부) |
-| 게이트가 실패한 코드는 커밋하지 않는다 | git `pre-commit` → `.claude/hooks/commit-gate.js` (커밋에 안 들어가는 코드·데이터 변경이 작업 폴더에 있으면 경고) |
-| 검사 에이전트는 고치지 않는다 | 에이전트 정의의 `tools` |
-
-- 메인 세션과 서브에이전트는 훅 입력의 `agent_id`로 가른다.
-- 사람이 기획에게 직접 고치라고 하면 `ARCH_ALLOW_MAIN_EDIT=1`(이름은 `allowMainEditEnv`)로 세션을 다시 띄운다.
-- 셸 명령으로 파일을 쓰는 것은 ①이 못 막는다. 실수를 막는 장치이지 보안 경계가 아니다.
-
-## 설정 (`.claude/arch.json`)
-
-프로젝트마다 다른 값은 여기에만 둔다. 설치기는 없는 키만 더하고 값은 바꾸지 않는다.
-
-| 키 | 뜻 |
-| --- | --- |
-| `plannerProtected` | 기획이 직접 고치면 안 되는 폴더 (예: `["Assets/_Project/", "Server/", "GameData/"]`) |
-| `gate.paths` | 이 아래가 바뀐 커밋만 게이트를 돈다 |
-| `gate.commands` | 커밋 훅이 순서대로 돌리는 명령 (컴파일, 단위 테스트처럼 빠른 것). 비어 있으면 경고만 하고 통과 |
-| `gate.measure.paths` / `gate.measure.commands` | 측정 기준 게이트. 이 아래가 바뀐 티켓(밸런스·측정)과 주기 끝에 기획이 돌린다. 커밋마다 돌지 않는다 |
-| `gate.cycleEnd` | 주기 끝 게이트 (봇 스모크, 스크린샷 비교, 성능 예산) |
-| `lanes` | 레인 이름과 동시에 몇 명(`wip`). 배열이라 재설치가 기본값으로 늘리지 않는다 |
-| `review.cleanupAtCycleEnd` | 주기 끝 코드 정리 검사 (기본 true) |
-| `review.securityPaths` | 이 아래가 바뀐 주기 끝에 보안 검사 |
-| `review.requireVerifierBeforeSave` | ⑤를 켜고 끈다 (기본 true) |
-| `blockedEditTools` | 메인 세션에서 통째로 막는 MCP 도구 이름 (정규식) |
-| `allowMainEditEnv` | ①을 끄는 환경 변수 이름 |
-| `worktreeDir` | 워커 워크트리 슬롯(`slot-1`, `slot-2`, …)을 두는 곳. 슬롯은 티켓마다 지우지 않고 다시 써서 빌드 캐시가 남는다 |
-| `worktreeSlots` | 슬롯 수 상한. 0이면 `lanes`의 `wip` 합 |
-| `cycleBranchPrefix` | 주기 브랜치 이름 앞부분 |
-| `source` | `/arch-update`가 받을 곳 (git 주소 또는 로컬 경로). 이 묶음: `https://github.com/JEoNWS/AI_Pipeline.git` |
-| `installed.version` | 설치기가 적는 묶음 버전 |
-
-## `CLAUDE.md`는 세 칸
-
-```text
-# <프로젝트> — 에이전트 규칙        ← 프로젝트 칸: /arch-setup 이 채움, 설치기가 건드리지 않음
-  무엇을 만드나 · 현재 단계 · 읽을 문서 · 게이트 명령 · 레인과 폴더 · 코드 규칙 · 규칙표
-<!-- arch:common:start -->          ← 공통 구간: 설치할 때마다 다시 씀
-  사람의 자리 · 주기 · 에이전트 나누기 · TDD · 디버깅 · 게이트 원칙 · 문서 · 규칙표(공통)
-<!-- arch:common:end -->
-<!-- arch:unity:start -->           ← 유니티 덧붙임: ProjectSettings/ProjectVersion.txt 가 있으면
-  에디터와 레인 · 공용 설정 · 엔진 코드 규칙 · 배치 모드 게이트 예
-<!-- arch:unity:end -->
-```
-
-이미 `CLAUDE.md`가 있는 프로젝트는 공통 구간이 **끝에 덧붙는다.** 원래 규칙과 같은 말은 `/arch-setup`이 찾아서 지울지 묻는다.
-
-## 이미 쓰던 프로젝트에 설치할 때 (OpenSea, Boxing처럼)
-
-- 같은 이름의 에이전트 정의(`worker`, `verifier`)와 역할 훅은 공통판으로 바뀐다. 원래 내용은 git 기록에 남는다.
-- **`/arch-setup` 전까지는 원래 역할 훅이 막던 폴더가 막히지 않는다** (유니티 프로젝트는 `Assets/_Project/`만 기본으로 막는다). 설치하고 바로 `/arch-setup`을 부른다.
-- 원래 `pre-commit`은 `pre-commit.project`로 옮겨져 먼저 돈다. 원래 훅이 빌드·테스트를 돌리고 있었다면 `/arch-setup`이 `gate.commands`로 옮길지 묻는다.
-- `core.hooksPath`가 없던 저장소는 `.githooks`로 정하고, `.git/hooks`에 있던 훅(Git LFS 등)을 그 폴더로 복사한다.
-
-## 문서 틀 (없을 때만 만든다)
-
-| 파일 | 내용 |
-| --- | --- |
-| `docs/core-fun.md` | 한 줄 재미, 결정 사항, 튜닝 기준, 아직 정하지 않은 것, 안 할 것. 사람만 고친다 |
-| `docs/decision-log.md` | 결정과 미뤄 둔 티켓. 결정은 여기 한 곳에만 |
-| `docs/tests.md` | 테스트가 무엇을 지키는지 |
-| `docs/tickets/README.md`, `TEMPLATE.md` | 티켓 목록과 양식 (종류: 규칙 / 화면·연출 / 섞임) |
-
-## 개발
+## 시험
 
 ```bash
-bash tests/install.sh   # 임시 저장소에 설치·재설치하고, 훅이 막고 통과시키는지 확인
+bash tests/install.sh
 ```
 
-- 버전은 `VERSION` (3판 = 3.x).
-- 첫 판은 Claude Code만 지원한다. Codex 같은 다른 도구는 「도구 호출 직전 훅 + 호출한 쪽 구분 + 역할별 도구 제한」이 있으면 같은 구조로 더할 수 있다.
-- 아직 없는 것: 재미 기준을 측정 테스트로 만드는 일을 돕는 스킬 (지금은 `arch-plan`이 측정 게이트가 비어 있으면 그 테스트를 만드는 티켓을 먼저 넣는 데까지), 테스트 목록(`docs/tests.md`)이 실제 테스트와 맞는지 확인하는 검사.
+기능별 시험 파일을 차례로 돌려 합친다. 파일마다 자기 임시 저장소를 만들어 하나씩도 돈다(`bash tests/merge.sh`): `gate.sh`(입구·설정·commands), `record.sh`(판정 기록), `merge.sh`(합치기 검사), `conflict.sh`(충돌 자동 되돌리기), `worker.sh`(승인 전 작업 금지), `main.sh`(main 거부), `flow.sh`(주기 하나 전체), `install-hooks.sh`(설치). 공용 준비는 `tests/lib.sh`.

@@ -1,159 +1,80 @@
 #!/usr/bin/env bash
+# AI 개발 아키텍쳐 4판 설치·업데이트: bash install.sh <프로젝트 폴더>
+# 에이전트 셋, 게이트, git 훅을 복사하고 settings.json 에 묶음 설정을 합친다.
+# 프로젝트 설정(.claude/arch.json)은 없을 때만 틀을 놓는다.
+# 설치 전 훅 폴더의 원래 훅(Git LFS 등)은 .githooks 로 옮겨 계속 돌게 한다.
 set -euo pipefail
+src="$(cd "$(dirname "$0")" && pwd)"
+dst="$(cd "${1:-.}" && pwd)"
+git -C "$dst" rev-parse --git-dir >/dev/null
 
-# AI 개발 아키텍쳐 설치기
-# 묶음 파일(스킬, 에이전트 정의, 훅, CLAUDE.md 공통 구간)은 설치할 때마다 다시 쓴다.
-# 프로젝트 것(CLAUDE.md 프로젝트 칸, .claude/arch.json 값, docs/ 문서)은 덮어쓰지 않는다.
-#
-#   bash install.sh                   # 현재 디렉토리에 설치
-#   bash install.sh ~/my-project      # 지정한 프로젝트에 설치
-#   bash install.sh . --unity         # 유니티 덧붙임을 강제로 넣기 (기본은 ProjectSettings/ProjectVersion.txt 로 알아봄)
-#   bash install.sh . --no-unity      # 유니티 덧붙임 빼기
-
-SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEST_ARG="$PWD"
-UNITY="auto"
-for a in "$@"; do
-  case "$a" in
-    --unity) UNITY="yes" ;;
-    --no-unity) UNITY="no" ;;
-    -*) echo "오류: 모르는 옵션 $a" >&2; exit 1 ;;
-    *) DEST_ARG="$a" ;;
-  esac
-done
-DEST="$(cd "$DEST_ARG" && pwd)"
-VERSION="$(tr -d ' \r\n' < "$SRC/VERSION")"
-HELP="$SRC/lib/install-helpers.js"
-
-if [ ! -d "$SRC/.claude/skills" ] || [ ! -f "$HELP" ]; then
-  echo "오류: $SRC 가 AI 개발 아키텍쳐 묶음이 아닙니다 (.claude/skills, lib/ 없음)." >&2
+# 합치기 검사가 git merge-tree --write-tree 를 쓴다.
+gv="$(git version | sed -E 's/^git version ([0-9]+)\.([0-9]+).*/\1 \2/')"
+if [ "${gv% *}" -lt 2 ] || { [ "${gv% *}" -eq 2 ] && [ "${gv#* }" -lt 38 ]; }; then
+  echo "합치기 검사에 git 2.38 이상이 필요합니다 (지금 $(git version))." >&2
   exit 1
 fi
-if [ "$SRC" = "$DEST" ]; then
-  echo "오류: 묶음 저장소 자신에게는 설치할 수 없습니다. 설치할 프로젝트 루트에서 실행하세요." >&2
-  exit 1
-fi
-if ! command -v node >/dev/null 2>&1; then
-  echo "오류: node 가 필요합니다 (훅과 설치 도우미가 node 로 돕니다)." >&2
-  exit 1
-fi
-if [ "$UNITY" = "auto" ]; then
-  if [ -f "$DEST/ProjectSettings/ProjectVersion.txt" ]; then UNITY="yes"; else UNITY="no"; fi
-fi
 
-echo "AI 개발 아키텍쳐 $VERSION 설치: $DEST (유니티 덧붙임: $UNITY)"
+mkdir -p "$dst/.claude/agents" "$dst/.claude/hooks" "$dst/.githooks"
 
-# 1. 스킬 — 묶음 것은 통째로 바꾼다. 프로젝트 고유 스킬은 건드리지 않는다.
-mkdir -p "$DEST/.claude/skills"
-for skill in "$SRC"/.claude/skills/*/; do
-  name="$(basename "$skill")"
-  rm -rf "$DEST/.claude/skills/$name"
-  cp -R "$skill" "$DEST/.claude/skills/$name"
-  echo "  + 스킬    $name"
+# 원래 훅을 .githooks 로 옮긴다. 묶음이 주는 이름이면 <이름>.project 로 (묶음 훅이 먼저 돌린다).
+# .githooks 에 이미 있던 것도, 설치 전 훅 폴더(core.hooksPath, 없으면 .git/hooks)의 것도. 묶음 훅(표지 # arch-gate)은 옮기지 않는다.
+# 묶음이 주지 않는 이름(pre-push 등)은 .githooks 에 없을 때만 복사한다.
+new="$(cd "$dst/.githooks" && pwd)"
+old="$(cd "$dst" && cd "$(git rev-parse --git-path hooks)" 2>/dev/null && pwd || true)"
+ours() { grep -q '^# arch-gate' "$1"; }
+keep() { # $1 = mv 또는 cp, $2 = 원래 훅
+  if [ -e "$new/$(basename "$2").project" ]; then echo "! 원래 $(basename "$2") 을 옮기지 못했습니다. .githooks/$(basename "$2").project 가 이미 있어 그것을 씁니다." >&2
+  else "$1" "$2" "$new/$(basename "$2").project"; fi
+}
+for f in "$src"/githooks/*; do
+  f="$new/$(basename "$f")"
+  if [ -f "$f" ] && ! ours "$f"; then keep mv "$f"; fi
 done
-
-# 2. 에이전트 정의 — 같은 이름이 있으면 공통판으로 바꾼다 (원래 것은 git 기록에 남음).
-mkdir -p "$DEST/.claude/agents"
-for agent in "$SRC"/.claude/agents/*.md; do
-  name="$(basename "$agent")"
-  note=""
-  if [ -f "$DEST/.claude/agents/$name" ] && ! cmp -s "$agent" "$DEST/.claude/agents/$name"; then
-    note=" (바뀜 — 원래 내용에 프로젝트 지시가 있었으면 /arch-setup 이 옮길지 묻습니다)"
-  fi
-  cp "$agent" "$DEST/.claude/agents/$name"
-  echo "  + 에이전트 ${name%.md}$note"
-done
-
-# 3. 훅 스크립트
-mkdir -p "$DEST/.claude/hooks"
-for hook in "$SRC"/.claude/hooks/*.js; do
-  cp "$hook" "$DEST/.claude/hooks/"
-  echo "  + 훅      .claude/hooks/$(basename "$hook")"
-done
-
-# 4. 훅 설정 — hooks 키만 병합한다.
-if node "$HELP" merge-hooks "$SRC/.claude/settings.json" "$DEST/.claude/settings.json"; then
-  echo "  + 설정    .claude/settings.json (hooks 병합)"
-else
-  echo "  ! 설정    .claude/settings.json 병합 실패 — 훅은 수동으로 붙이세요" >&2
+if [ -n "$old" ] && [ "$old" != "$new" ]; then
+  for f in "$old"/*; do
+    n="$(basename "$f")"
+    [ -f "$f" ] || continue
+    case "$n" in *.sample) continue ;; esac
+    if [ -e "$src/githooks/$n" ]; then ours "$f" || keep cp "$f"
+    elif [ ! -e "$new/$n" ]; then cp "$f" "$new/$n"; fi
+  done
 fi
+cp "$src"/.claude/agents/*.md "$dst/.claude/agents/"
+cp -R "$src/.claude/hooks/gate.js" "$src/.claude/hooks/gate" "$dst/.claude/hooks/"
+cp "$src"/githooks/* "$dst/.githooks/"
+chmod +x "$dst"/.githooks/*
+[ -f "$dst/.claude/arch.json" ] || cp "$src/templates/arch.json" "$dst/.claude/arch.json"
 
-# 5. 프로젝트 설정 — 없으면 만들고, 있으면 없는 키만 더한다.
-overlays=()
-[ "$UNITY" = "yes" ] && overlays+=("$SRC/templates/unity/arch.json")
-cfg_state="$(node "$HELP" merge-config "$DEST/.claude/arch.json" "$VERSION" "$SRC/templates/arch.json" "${overlays[@]+"${overlays[@]}"}")"
-if [ "$cfg_state" = "created" ]; then
-  echo "  + 설정    .claude/arch.json (새로 만듦 — /arch-setup 으로 채우세요)"
-else
-  echo "  = 설정    .claude/arch.json (프로젝트 값 그대로, 없는 키만 더함)"
-fi
+# settings.json: agent·worktree 는 묶음 것으로, permissions.deny 는 더한다.
+# 훅은 묶음 훅(gate.js)을 빼고 묶음 항목을 뒤에 더한다. 다른 훅과 키는 그대로.
+node -e '
+const fs = require("fs");
+const [from, to] = process.argv.slice(1);
+const a = JSON.parse(fs.readFileSync(from, "utf8"));
+let b = {};
+try { b = JSON.parse(fs.readFileSync(to, "utf8")); } catch {}
+b.agent = a.agent;
+b.worktree = Object.assign(b.worktree || {}, a.worktree);
+b.permissions = b.permissions || {};
+b.permissions.deny = [...new Set([...(b.permissions.deny || []), ...a.permissions.deny])];
+const hooks = b.hooks || {};
+for (const ev of Object.keys(hooks)) {
+  hooks[ev] = hooks[ev]
+    .map((e) => Object.assign({}, e, { hooks: (e.hooks || []).filter((h) => !/\.claude\/hooks\/gate\.js/.test(h.command || "")) }))
+    .filter((e) => e.hooks.length);
+  if (!hooks[ev].length) delete hooks[ev];
+}
+for (const ev of Object.keys(a.hooks)) hooks[ev] = [...(hooks[ev] || []), ...a.hooks[ev]];
+b.hooks = hooks;
+fs.writeFileSync(to, JSON.stringify(b, null, 2) + "\n");
+' "$src/.claude/settings.json" "$dst/.claude/settings.json"
 
-# 6. CLAUDE.md — 프로젝트 칸은 없을 때만 만들고, 공통·유니티 구간만 다시 쓴다.
-if [ ! -f "$DEST/CLAUDE.md" ]; then
-  cp "$SRC/templates/CLAUDE.project.md" "$DEST/CLAUDE.md"
-  echo "  + 규칙    CLAUDE.md (프로젝트 칸 틀을 새로 만듦)"
-fi
-state="$(node "$HELP" block "$DEST/CLAUDE.md" "$SRC/templates/CLAUDE.common.md" "<!-- arch:common:start" "<!-- arch:common:end -->")"
-case "$state" in
-  replaced) echo "  + 규칙    CLAUDE.md 공통 구간 (다시 씀)" ;;
-  *) echo "  + 규칙    CLAUDE.md 공통 구간 (끝에 덧붙임 — 원래 규칙과 겹치는 곳은 /arch-setup 이 정리합니다)" ;;
-esac
-if [ "$UNITY" = "yes" ]; then
-  state="$(node "$HELP" block "$DEST/CLAUDE.md" "$SRC/templates/unity/CLAUDE.unity.md" "<!-- arch:unity:start" "<!-- arch:unity:end -->" "<!-- arch:common:end -->")"
-  echo "  + 규칙    CLAUDE.md 유니티 구간 ($state)"
-fi
+# 워크트리에서도 메인 폴더의 훅을 쓰게 절대 경로로. 합치기는 늘 합치기 커밋을 만들어 pre-merge-commit 을 거치게.
+git -C "$dst" config core.hooksPath "$dst/.githooks"
+git -C "$dst" config merge.ff false
 
-# 7. 프로젝트 문서 틀 — 없을 때만 만든다. 있는 문서는 절대 덮어쓰지 않는다.
-(cd "$SRC/templates/docs" && find . -type f) | while read -r rel; do
-  rel="${rel#./}"
-  if [ -e "$DEST/docs/$rel" ]; then
-    echo "  = 문서    docs/$rel (있음, 그대로)"
-  else
-    mkdir -p "$(dirname "$DEST/docs/$rel")"
-    cp "$SRC/templates/docs/$rel" "$DEST/docs/$rel"
-    echo "  + 문서    docs/$rel (틀)"
-  fi
-done
-
-# 8. 커밋 훅 — git 저장소일 때만.
-if git -C "$DEST" rev-parse --git-dir >/dev/null 2>&1; then
-  abs() { case "$1" in /*|[A-Za-z]:*) printf '%s' "$1" ;; *) printf '%s/%s' "$DEST" "$1" ;; esac; }
-  hp="$(git -C "$DEST" config core.hooksPath || true)"
-  if [ -z "$hp" ]; then
-    hp=".githooks"
-    mkdir -p "$DEST/$hp"
-    old="$(abs "$(git -C "$DEST" rev-parse --git-path hooks)")"
-    # 원래 쓰던 훅(Git LFS 등)이 계속 돌도록 같은 폴더로 옮긴다.
-    if [ -d "$old" ]; then
-      for h in "$old"/*; do
-        [ -f "$h" ] || continue
-        case "$h" in *.sample) continue ;; esac
-        [ -e "$DEST/$hp/$(basename "$h")" ] || cp "$h" "$DEST/$hp/"
-      done
-    fi
-    git -C "$DEST" config core.hooksPath "$hp"
-    echo "  + 훅      git core.hooksPath = $hp (원래 훅은 같은 폴더로 복사)"
-    if ! grep -qs "^$hp/\* text eol=lf" "$DEST/.gitattributes"; then
-      printf '%s/* text eol=lf\n' "$hp" >> "$DEST/.gitattributes"
-    fi
-  fi
-  hookdir="$(abs "$hp")"
-  mkdir -p "$hookdir"
-  if [ -f "$hookdir/pre-commit" ] && ! grep -q "arch-commit-gate" "$hookdir/pre-commit"; then
-    if [ -e "$hookdir/pre-commit.project" ]; then
-      echo "  ! 훅      $hp/pre-commit 과 pre-commit.project 가 둘 다 있어 커밋 훅을 넣지 않았습니다. 수동으로 합치세요." >&2
-    else
-      mv "$hookdir/pre-commit" "$hookdir/pre-commit.project"
-      echo "  + 훅      원래 pre-commit → $hp/pre-commit.project (먼저 돕니다)"
-    fi
-  fi
-  if [ ! -f "$hookdir/pre-commit" ] || grep -q "arch-commit-gate" "$hookdir/pre-commit"; then
-    cp "$SRC/githooks/pre-commit" "$hookdir/pre-commit"
-    chmod +x "$hookdir/pre-commit"
-    echo "  + 훅      $hp/pre-commit (커밋 게이트)"
-  fi
-else
-  echo "  ! 훅      git 저장소가 아니라 커밋 훅을 넣지 않았습니다. git init 뒤에 다시 설치하세요." >&2
-fi
-
-echo "완료. 새 Claude Code 세션에서 /arch-setup 을 한 번 부르세요 (설정 채우기, 겹치는 규칙 정리, 훅 확인)."
+echo "AI 개발 아키텍쳐 $(cat "$src/VERSION") 설치: $dst"
+echo "- .claude/arch.json 의 codePaths·testPaths·commands 를 이 프로젝트에 맞게 채우세요."
+echo "- 코드 스타일은 포니테일 플러그인: /plugin marketplace add DietrichGebert/ponytail → /plugin install ponytail@ponytail"
+echo "- 새 Claude Code 세션부터 메인 세션이 기획(planner)으로 뜹니다."
