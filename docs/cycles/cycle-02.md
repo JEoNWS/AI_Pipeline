@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | 1. 설치 칸 고치기 | `README.md` 19줄 「설치」 행의 pstack 칸 | "이 명령은 포크 README 「Install this fork」에 있다(pstack `cycle-03` 브랜치, main에는 아직 없다)."에서 괄호를 지워 "이 명령은 포크 README 「Install this fork」에 있다."로. 다른 줄은 건드리지 않는다 | `rg "main에는 아직 없다" README.md` 0건, `git -C D:/Work/WSPlayGround/pstack show origin/main:README.md`에 그 명령과 「Install this fork」가 있음, `git diff main`이 그 한 줄만 바꿈 |
 
-사람 승인:
+사람 승인: 2026-12-15 「ㅇㅇ 진행해」
 
 ## 보고
 | 기능 | 결과 | 확인한 것 (명령과 실패 수) | 사람이 볼 것 |
