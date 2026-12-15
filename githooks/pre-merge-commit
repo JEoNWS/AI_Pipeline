@@ -1,3 +1,8 @@
 #!/bin/sh
-# git merge 는 pre-commit 대신 이 훅을 부른다.
-exec "$(dirname "$0")/pre-commit"
+# arch-gate
+# git merge 는 pre-commit 대신 이 훅을 부른다. 원래 pre-merge-commit 이 있으면 먼저 돌리고 게이트(pre-commit)로 넘긴다.
+here="$(cd "$(dirname "$0")" && pwd)"
+if [ -x "$here/pre-merge-commit.project" ]; then "$here/pre-merge-commit.project" "$@" || exit $?; fi
+ARCH_GATE_MERGE=1
+export ARCH_GATE_MERGE
+exec "$here/pre-commit" "$@"

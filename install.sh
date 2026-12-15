@@ -2,19 +2,52 @@
 # AI 개발 아키텍쳐 4판 설치·업데이트: bash install.sh <프로젝트 폴더>
 # 에이전트 셋, 게이트, git 훅을 복사하고 settings.json 에 묶음 설정을 합친다.
 # 프로젝트 설정(.claude/arch.json)은 없을 때만 틀을 놓는다.
+# 설치 전 훅 폴더의 원래 훅(Git LFS 등)은 .githooks 로 옮겨 계속 돌게 한다.
 set -euo pipefail
 src="$(cd "$(dirname "$0")" && pwd)"
 dst="$(cd "${1:-.}" && pwd)"
 git -C "$dst" rev-parse --git-dir >/dev/null
 
+# 합치기 검사가 git merge-tree --write-tree 를 쓴다.
+gv="$(git version | sed -E 's/^git version ([0-9]+)\.([0-9]+).*/\1 \2/')"
+if [ "${gv% *}" -lt 2 ] || { [ "${gv% *}" -eq 2 ] && [ "${gv#* }" -lt 38 ]; }; then
+  echo "합치기 검사에 git 2.38 이상이 필요합니다 (지금 $(git version))." >&2
+  exit 1
+fi
+
 mkdir -p "$dst/.claude/agents" "$dst/.claude/hooks" "$dst/.githooks"
+
+# 원래 훅을 .githooks 로 옮긴다. 묶음이 주는 이름이면 <이름>.project 로 (묶음 훅이 먼저 돌린다).
+# .githooks 에 이미 있던 것도, 설치 전 훅 폴더(core.hooksPath, 없으면 .git/hooks)의 것도. 묶음 훅(표지 # arch-gate)은 옮기지 않는다.
+# 묶음이 주지 않는 이름(pre-push 등)은 .githooks 에 없을 때만 복사한다.
+new="$(cd "$dst/.githooks" && pwd)"
+old="$(cd "$dst" && cd "$(git rev-parse --git-path hooks)" 2>/dev/null && pwd || true)"
+ours() { grep -q '^# arch-gate' "$1"; }
+keep() { # $1 = mv 또는 cp, $2 = 원래 훅
+  if [ -e "$new/$(basename "$2").project" ]; then echo "! 원래 $(basename "$2") 을 옮기지 못했습니다. .githooks/$(basename "$2").project 가 이미 있어 그것을 씁니다." >&2
+  else "$1" "$2" "$new/$(basename "$2").project"; fi
+}
+for f in "$src"/githooks/*; do
+  f="$new/$(basename "$f")"
+  if [ -f "$f" ] && ! ours "$f"; then keep mv "$f"; fi
+done
+if [ -n "$old" ] && [ "$old" != "$new" ]; then
+  for f in "$old"/*; do
+    n="$(basename "$f")"
+    [ -f "$f" ] || continue
+    case "$n" in *.sample) continue ;; esac
+    if [ -e "$src/githooks/$n" ]; then ours "$f" || keep cp "$f"
+    elif [ ! -e "$new/$n" ]; then cp "$f" "$new/$n"; fi
+  done
+fi
 cp "$src"/.claude/agents/*.md "$dst/.claude/agents/"
 cp "$src/.claude/hooks/gate.js" "$dst/.claude/hooks/"
 cp "$src"/githooks/* "$dst/.githooks/"
 chmod +x "$dst"/.githooks/*
 [ -f "$dst/.claude/arch.json" ] || cp "$src/templates/arch.json" "$dst/.claude/arch.json"
 
-# settings.json: agent·worktree·hooks.SubagentStop 은 묶음 것으로, permissions.deny 는 더한다. 다른 키는 그대로.
+# settings.json: agent·worktree 는 묶음 것으로, permissions.deny 는 더한다.
+# 훅은 묶음 훅(gate.js)을 빼고 묶음 항목을 뒤에 더한다. 다른 훅과 키는 그대로.
 node -e '
 const fs = require("fs");
 const [from, to] = process.argv.slice(1);
@@ -25,7 +58,15 @@ b.agent = a.agent;
 b.worktree = Object.assign(b.worktree || {}, a.worktree);
 b.permissions = b.permissions || {};
 b.permissions.deny = [...new Set([...(b.permissions.deny || []), ...a.permissions.deny])];
-b.hooks = Object.assign(b.hooks || {}, a.hooks);
+const hooks = b.hooks || {};
+for (const ev of Object.keys(hooks)) {
+  hooks[ev] = hooks[ev]
+    .map((e) => Object.assign({}, e, { hooks: (e.hooks || []).filter((h) => !/\.claude\/hooks\/gate\.js/.test(h.command || "")) }))
+    .filter((e) => e.hooks.length);
+  if (!hooks[ev].length) delete hooks[ev];
+}
+for (const ev of Object.keys(a.hooks)) hooks[ev] = [...(hooks[ev] || []), ...a.hooks[ev]];
+b.hooks = hooks;
 fs.writeFileSync(to, JSON.stringify(b, null, 2) + "\n");
 ' "$src/.claude/settings.json" "$dst/.claude/settings.json"
 

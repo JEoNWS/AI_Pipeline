@@ -7,7 +7,7 @@ AI 코딩 에이전트와 사람이 함께 게임을 만드는 흐름을 프로�
 | 단계 | 누가 | 무엇 |
 | --- | --- | --- |
 | 1. 캐묻기 | 기획 ↔ 사람 | 뭘 만들지 정한다 |
-| 2. 구조 | 기획 → 사람 승인 | 어디에 어떻게 넣을지 `docs/cycles/cycle-NN.md`에 적고 승인받는다 |
+| 2. 구조 | 기획 → 사람 승인 | 어디에 어떻게 넣을지 `docs/cycles/cycle-NN.md`에 적고 승인받아 승인 줄을 커밋한다 |
 | 3. 구현 | 워커 (기능마다, 워크트리에서) | 작동하는지 보는 테스트 하나 → 구현. 코드는 포니테일 |
 | 4. 검증 | 검증 에이전트 | 구조대로인지, 테스트가 진짜 잡는지 본다 |
 | 5. 합치기·보고 | 기획 → 사람 | 주기 브랜치 `cycle-NN`에 합치고 표 한 장. main은 사람이 합친다 |
@@ -18,15 +18,25 @@ AI 코딩 에이전트와 사람이 함께 게임을 만드는 흐름을 프로�
 | --- | --- |
 | 기획은 코드를 쓰지 않는다 | 메인 세션이 기획 에이전트로 뜨고(`settings.json` `agent`), 편집 도구가 없다 |
 | 검증은 코드를 고치지 않는다 | 검증 에이전트에 편집 도구가 없다 |
-| 코드는 워커 브랜치 합치기로만 주기 브랜치에 들어온다 | 커밋 훅 (기획이 Bash로 쓴 코드는 저장되지 않는다) |
-| 구조를 사람이 승인한 뒤에 합친다 | 합치기 훅이 `cycle-NN.md`의 `사람 승인:` 줄을 본다 |
-| 검증을 통과한 내용만 합친다 | 검증 통과 때 브랜치 내용 지문을 기록(`SubagentStop` 훅), 합치기 훅이 대조 |
-| 기존 테스트 줄을 지우지 않는다 | 합치기 훅. 사람이 허락하면 `테스트 변경 승인: <파일>` 줄 |
-| 빌드·테스트가 실패하면 커밋하지 않는다 | 커밋 훅 (`arch.json` `commands`) |
-| 게이트를 끄지 않는다 | `permissions.deny` (`--no-verify`, `core.hooksPath`) |
+| 코드는 워커 브랜치 합치기로만 주기 브랜치에 들어온다 | 커밋 훅이 주기 브랜치의 보호 경로(`codePaths` ∪ `testPaths`) 직접 커밋을 막는다 |
+| 구조를 사람이 승인한 뒤에 작업한다 | 커밋 훅: 에이전트가 워커 브랜치에 보호 경로를 커밋하려면, 가장 가까운 진행 중인 주기 브랜치에서 그 `사람 승인:` 줄이 커밋된 뒤에 갈라졌어야 한다 |
+| 구조를 사람이 승인한 뒤에 합친다 | 합치기 검사가 합치기 전 주기 브랜치에 커밋된 `cycle-NN.md`의 `사람 승인: <내용>` 줄(같은 줄에 내용)을 본다 |
+| 검증을 통과한 내용만 합친다 | 검증 통과 때 브랜치 내용 지문을 기록(`SubagentStop` 훅), 합치기 검사가 대조. 합치기 결과가 git 자동 합치기와 같은지도 본다(손으로 푼 충돌이 여기서 걸린다) |
+| 기존 테스트 줄을 지우지 않는다 | 합치기 검사. 사람이 허락하면 `테스트 변경 승인: <파일>` 줄(경로가 정확히 맞아야 한다. 여럿이면 쉼표나 공백으로 나눈다) |
+| 빌드·테스트가 실패하면 커밋하지 않는다 | 커밋 훅 (`arch.json` `commands`). 보호 경로가 바뀐 커밋마다 |
+| main은 사람이 합친다 | 커밋 훅이 에이전트의 main·master 커밋과 합치기 커밋을 모두 막는다. `merge.ff=false`라 `git merge`도 커밋 훅을 거치고, `--ff-only`는 `permissions.deny`가 막는다 |
+| 설정이 잘못되면 열리지 않는다 | `codePaths`·`testPaths`·`commands`가 배열이 아니거나 `codePaths`가 비면 문서 커밋까지 막는다 |
+| 게이트를 끄지 않는다 | `permissions.deny` (`--no-verify`, `-n`, `core.hooksPath`) |
 | 재미, 범위, main 합치기 | 사람 |
 
-한계: 실수를 막는 장치다. cherry-pick·rebase·reset으로 옮긴 코드, 기획이 워크트리에서 워커인 척 한 커밋(검증은 거침), 승인 줄을 기획이 쓰는 것은 막지 않는다. 실제로 일어나면 그때 막는다.
+에이전트는 `CLAUDECODE=1`(Claude Code가 실행한 명령)로 알아본다. 경로는 모두 `git -z`로 받아 한글 경로도 똑같이 본다.
+
+### 한계
+
+- 이 장치는 **실수를 막는다.** 작정한 우회는 막지 않는다: cherry-pick·rebase·reset·`update-ref`로 브랜치 옮기기, `GIT_*` 환경 변수나 `CLAUDECODE`를 바꾼 명령, 훅(`.githooks/`, `.claude/hooks/gate.js`)이나 기록(`.git/arch-verified/`) 고치기.
+- `CLAUDECODE=1`에 기대는 검사(승인 전 작업, main)는 Codex 등 다른 에이전트나 사람의 터미널에는 적용되지 않는다.
+- 원격 main은 GitHub 브랜치 보호가 맡는다.
+- 최종 보고와 캐묻기는 지시문(`planner.md`)으로 지킨다.
 
 ## 설치·업데이트
 
@@ -34,10 +44,12 @@ AI 코딩 에이전트와 사람이 함께 게임을 만드는 흐름을 프로�
 bash install.sh <프로젝트 폴더>
 ```
 
-- 에이전트 셋, `gate.js`, git 훅을 복사하고 `settings.json`에 묶음 설정을 합친다. `core.hooksPath`를 절대 경로로, `merge.ff`를 `false`로 둔다.
+- 요구 사항: git 2.38 이상(합치기 검사가 `git merge-tree --write-tree`를 쓴다. 낮으면 설치하지 않는다), Node.js.
+- 에이전트 셋, `gate.js`, git 훅 둘(`pre-commit`, `pre-merge-commit`)을 복사하고 `settings.json`에 묶음 설정을 합친다(묶음 훅 항목만 갈아 끼우고 다른 훅은 그대로). `core.hooksPath`를 절대 경로로, `merge.ff`를 `false`로 둔다.
+- 원래 훅(설치 전 훅 폴더 `core.hooksPath`, 없으면 `.git/hooks`의 것과 `.githooks`에 이미 있던 것)은 `.githooks`에 남긴다. 묶음 훅과 이름이 같으면 `<이름>.project`가 되어 묶음 훅보다 먼저 돌고, 다른 이름(Git LFS의 `pre-push` 등)은 그대로 복사한다. 묶음 훅(`# arch-gate` 표지)은 다시 설치할 때 옮기지 않는다.
 - `.claude/arch.json`은 없을 때만 틀을 놓는다. `codePaths`(코드·데이터 폴더), `testPaths`(테스트 폴더, `*` 가능), `commands`(빌드·테스트)를 채운다.
 - 코드 스타일은 포니테일 플러그인: `/plugin marketplace add DietrichGebert/ponytail` → `/plugin install ponytail@ponytail`.
-- 기획의 도구 목록(`planner.md` `tools`)에 없는 MCP 도구는 기획이 못 쓴다. 필요한 읽기 도구는 거기 더한다.
+- 기획의 도구 목록(`planner.md` `tools`)에 없는 MCP 도구는 기획이 못 쓴다. 필요한 읽기 도구는 거기 더한다. `mcp__plannotator__*`는 Plannotator 플러그인의 Inbox 도구(사람에게 묻고 보고하는 창)이고, 플러그인이 없으면 쓰이지 않는다.
 
 ## 시험
 
