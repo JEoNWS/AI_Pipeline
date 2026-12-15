@@ -29,5 +29,12 @@ ok verify '판정 통과 · 대상 w4 · 불통과'
 no git merge -q --no-edit w4; git merge --abort 2>/dev/null
 ok git merge -q --no-edit w3
 
+# 기획의 판단 확인 결과(「근거 확인: …」)는 브랜치 검증이 아니다. 기록을 남기지 않는다
+ok fx evidence
+ok plan '사람 승인: 오늘 네\n'
+ok worker w5
+ok verify '근거 확인: 맞음 2 · 틀림 0'
+no git merge -q --no-edit w5; git merge --abort 2>/dev/null
+
 echo "통과 $pass · 실패 $fail"
 [ "$fail" -eq 0 ]
