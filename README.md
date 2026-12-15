@@ -16,7 +16,7 @@ AI 코딩 에이전트와 사람이 함께 게임을 만드는 흐름을 프로�
 | 강제 장치 | git 훅(`pre-commit`·`pre-merge-commit`), Claude Code 훅(`SubagentStop`·`PostToolUse`·`PostToolUseFailure`), `permissions.deny`, 에이전트별 도구 제한 | 훅은 없다. pstack 저장소는 GitHub Actions(`.github/workflows/ci.yml`)가 PR과 main push마다 `watch-pr` 테스트·타입 검사와 Codex `openai.yaml` 정책 검사를 돌린다. 쓰는 프로젝트는 `create-unity-ci` 스킬이 만드는 워크플로가 PR마다 `dotnet build`·`dotnet test`와 PR 형식 검사(`check_pr_format.py`: 제목 `type(scope): subject`, `##` 제목의 목록과 순서, 본문 언어)를 돌려 실패 검사를 띄운다. 나머지는 지시문 |
 | 반복 실수 처리 | 따로 없다. 위 「무엇이 막나」의 장치뿐 | `correct` 스킬: 두 번 나온 실수를 구조 → 타입(안 되면 고칠 곳을 말하는 린트·CI) → 테스트 → 문서 순으로 막고, 규칙마다 무엇이 강제하는지 표로 둔다. 사람이 바로잡으면 에이전트가 그 수정 PR에서 스스로 `correct`를 돌린다(poteto-mode). `/correct`로도 부른다 |
 | main 합치기 | 사람. 에이전트의 main 커밋과 합치기 커밋은 커밋 훅이 막는다 | 사람. 쓰는 프로젝트는 무료라 보호 브랜치를 켜지 않고 약속으로 지킨다. 에이전트는 PR을 열고 검증까지 하고 합치지 않는다(Opening a PR, `worker.md`). Babysit도 합치지 않는다. Shipping과 Autopilot-full 플레이북에서는 에이전트가 합친다(Autopilot-stack은 검증에서 멈춘다) |
-| 설치 | 프로젝트마다 `bash install.sh <프로젝트 폴더>`. 파일이 프로젝트에 복사된다 | PC마다 한 번 `npx -y skills add JEoNWS/pstack -g -a claude-code --skill '*' --copy -y`(사용자 폴더). 이 명령은 포크 README 「Install this fork」에 있다(pstack `cycle-03` 브랜치, main에는 아직 없다). 프로젝트에는 pstack 파일이 없다 |
+| 설치 | 프로젝트마다 `bash install.sh <프로젝트 폴더>`. 파일이 프로젝트에 복사된다 | PC마다 한 번 `npx -y skills add JEoNWS/pstack -g -a claude-code --skill '*' --copy -y`(사용자 폴더). 이 명령은 포크 README 「Install this fork」에 있다. 프로젝트에는 pstack 파일이 없다 |
 | 보고 | 기획이 `cycle-NN.md` 「보고」에 표 한 장 | PR 본문(사람의 언어, 40줄 이하, `Why`·`What changed`·`Scope`·`Tradeoffs`·`Blast Radius`·`Verification`)과 플레이북마다 정한 답. 커밋 메시지·PR 제목은 영어 `type(scope): subject`. 검증 판정은 PR 댓글 |
 | 보이는 곳 | Claude Code 세션 하나(기획). 워커·검증은 그 세션의 서브에이전트 | Orca에서 워커마다(PR 검증 포함) 탭과 워크트리. 결과는 GitHub PR |
 
