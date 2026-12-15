@@ -33,7 +33,7 @@ AI 코딩 에이전트와 사람이 함께 게임을 만드는 흐름을 프로�
 
 ### 한계
 
-- 이 장치는 **실수를 막는다.** 작정한 우회는 막지 않는다: cherry-pick·rebase·reset·`update-ref`로 브랜치 옮기기, `GIT_*` 환경 변수나 `CLAUDECODE`를 바꾼 명령, 훅(`.githooks/`, `.claude/hooks/gate.js`)이나 기록(`.git/arch-verified/`) 고치기.
+- 이 장치는 **실수를 막는다.** 작정한 우회는 막지 않는다: cherry-pick·rebase·reset·`update-ref`로 브랜치 옮기기, `GIT_*` 환경 변수나 `CLAUDECODE`를 바꾼 명령, 훅(`.githooks/`, `.claude/hooks/gate.js`·`gate/`)이나 기록(`.git/arch-verified/`) 고치기.
 - `CLAUDECODE=1`에 기대는 검사(승인 전 작업, main)는 Codex 등 다른 에이전트나 사람의 터미널에는 적용되지 않는다.
 - 원격 main은 GitHub 브랜치 보호가 맡는다.
 - 최종 보고와 캐묻기는 지시문(`planner.md`)으로 지킨다.
@@ -45,7 +45,7 @@ bash install.sh <프로젝트 폴더>
 ```
 
 - 요구 사항: git 2.38 이상(합치기 검사가 `git merge-tree --write-tree`를 쓴다. 낮으면 설치하지 않는다), Node.js.
-- 에이전트 셋, `gate.js`, git 훅 둘(`pre-commit`, `pre-merge-commit`)을 복사하고 `settings.json`에 묶음 설정을 합친다(묶음 훅 항목만 갈아 끼우고 다른 훅은 그대로). `core.hooksPath`를 절대 경로로, `merge.ff`를 `false`로 둔다.
+- 에이전트 셋, 게이트(입구 `gate.js`와 기능별 모듈 `gate/`), git 훅 둘(`pre-commit`, `pre-merge-commit`)을 복사하고 `settings.json`에 묶음 설정을 합친다(묶음 훅 항목만 갈아 끼우고 다른 훅은 그대로). `core.hooksPath`를 절대 경로로, `merge.ff`를 `false`로 둔다.
 - 원래 훅(설치 전 훅 폴더 `core.hooksPath`, 없으면 `.git/hooks`의 것과 `.githooks`에 이미 있던 것)은 `.githooks`에 남긴다. 묶음 훅과 이름이 같으면 `<이름>.project`가 되어 묶음 훅보다 먼저 돌고, 다른 이름(Git LFS의 `pre-push` 등)은 그대로 복사한다. 묶음 훅(`# arch-gate` 표지)은 다시 설치할 때 옮기지 않는다.
 - `.claude/arch.json`은 없을 때만 틀을 놓는다. `codePaths`(코드·데이터 폴더), `testPaths`(테스트 폴더, `*` 가능), `commands`(빌드·테스트)를 채운다.
 - 코드 스타일은 포니테일 플러그인: `/plugin marketplace add DietrichGebert/ponytail` → `/plugin install ponytail@ponytail`.
@@ -56,3 +56,5 @@ bash install.sh <프로젝트 폴더>
 ```bash
 bash tests/install.sh
 ```
+
+기능별 시험 파일을 차례로 돌려 합친다. 파일마다 자기 임시 저장소를 만들어 하나씩도 돈다(`bash tests/merge.sh`): `gate.sh`(입구·설정·commands), `record.sh`(판정 기록), `merge.sh`(합치기 검사), `worker.sh`(승인 전 작업 금지), `main.sh`(main 거부), `flow.sh`(주기 하나 전체), `install-hooks.sh`(설치). 공용 준비는 `tests/lib.sh`.

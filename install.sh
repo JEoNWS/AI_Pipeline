@@ -41,7 +41,7 @@ if [ -n "$old" ] && [ "$old" != "$new" ]; then
   done
 fi
 cp "$src"/.claude/agents/*.md "$dst/.claude/agents/"
-cp "$src/.claude/hooks/gate.js" "$dst/.claude/hooks/"
+cp -R "$src/.claude/hooks/gate.js" "$src/.claude/hooks/gate" "$dst/.claude/hooks/"
 cp "$src"/githooks/* "$dst/.githooks/"
 chmod +x "$dst"/.githooks/*
 [ -f "$dst/.claude/arch.json" ] || cp "$src/templates/arch.json" "$dst/.claude/arch.json"
