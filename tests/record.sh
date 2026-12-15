@@ -20,5 +20,14 @@ ok git switch -q cycle-01
 for i in $(seq 1 12); do verify "판정 통과 · 대상 p$i" & done; wait
 for i in $(seq 1 12); do ok git merge -q --no-edit "p$i"; done
 
+# 꼬리의 「지적 없음」은 통과다. 꼬리의 「불통과」만 기록하지 않는다
+ok fx tail
+ok plan '사람 승인: 오늘 네\n'
+ok worker w3; ok worker w4
+ok verify '판정 통과 · 대상 w3 · 지적 없음'
+ok verify '판정 통과 · 대상 w4 · 불통과'
+no git merge -q --no-edit w4; git merge --abort 2>/dev/null
+ok git merge -q --no-edit w3
+
 echo "통과 $pass · 실패 $fail"
 [ "$fail" -eq 0 ]

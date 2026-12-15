@@ -14,7 +14,7 @@ exports.record = () => {
   const line = (text.split(/\r?\n/).find((l) => l.trim()) || '').replace(/^[#>\s]+/, '');
   const d = '(?:\\*\\*|`)?';
   const m = new RegExp(`^${d}판정${d}\\s*${d}통과${d}\\s*·\\s*${d}대상${d}\\s+${d}([^\\s\`*]+)(.*)$`).exec(line);
-  if (!m || /(불통과|못|실패|지적|보류)/.test(m[2])) process.exit(0);
+  if (!m || /불통과/.test(m[2])) process.exit(0);
   const tree = git(['rev-parse', '-q', '--verify', `${m[1]}^{tree}`], main);
   if (!tree) process.exit(0);
   fs.mkdirSync(recordDir, { recursive: true });

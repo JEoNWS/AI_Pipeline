@@ -4,7 +4,7 @@
 set -u
 dir="$(cd "$(dirname "$0")" && pwd)"
 pass=0; fail=0
-for t in gate record merge worker main flow install-hooks; do
+for t in gate record merge conflict worker main flow install-hooks; do
   out="$(bash "$dir/$t.sh")"
   last="${out##*$'\n'}"
   [ -n "${out%"$last"}" ] && printf '%s' "${out%"$last"}" | sed "s|^|$t.sh: |"

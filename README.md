@@ -22,6 +22,7 @@ AI 코딩 에이전트와 사람이 함께 게임을 만드는 흐름을 프로�
 | 구조를 사람이 승인한 뒤에 작업한다 | 커밋 훅: 에이전트가 워커 브랜치에 보호 경로를 커밋하려면, 가장 가까운 진행 중인 주기 브랜치에서 그 `사람 승인:` 줄이 커밋된 뒤에 갈라졌어야 한다 |
 | 구조를 사람이 승인한 뒤에 합친다 | 합치기 검사가 합치기 전 주기 브랜치에 커밋된 `cycle-NN.md`의 `사람 승인: <내용>` 줄(같은 줄에 내용)을 본다 |
 | 검증을 통과한 내용만 합친다 | 검증 통과 때 브랜치 내용 지문을 기록(`SubagentStop` 훅), 합치기 검사가 대조. 합치기 결과가 git 자동 합치기와 같은지도 본다(손으로 푼 충돌이 여기서 걸린다) |
+| 기획은 합치기 충돌을 손으로 풀지 않는다 | `PostToolUse` 훅(Bash 뒤): 주기 브랜치의 합치기가 충돌로 멈춰 있으면 `git merge --abort` 하고 같은 워커에게 풀게 하라고 알린다 |
 | 기존 테스트 줄을 지우지 않는다 | 합치기 검사. 사람이 허락하면 `테스트 변경 승인: <파일>` 줄(경로가 정확히 맞아야 한다. 여럿이면 쉼표나 공백으로 나눈다) |
 | 빌드·테스트가 실패하면 커밋하지 않는다 | 커밋 훅 (`arch.json` `commands`). 보호 경로가 바뀐 커밋마다 |
 | main은 사람이 합친다 | 커밋 훅이 에이전트의 main·master 커밋과 합치기 커밋을 모두 막는다. `merge.ff=false`라 `git merge`도 커밋 훅을 거치고, `--ff-only`는 `permissions.deny`가 막는다 |
@@ -34,6 +35,7 @@ AI 코딩 에이전트와 사람이 함께 게임을 만드는 흐름을 프로�
 ### 한계
 
 - 이 장치는 **실수를 막는다.** 작정한 우회는 막지 않는다: cherry-pick·rebase·reset·`update-ref`로 브랜치 옮기기, `GIT_*` 환경 변수나 `CLAUDECODE`를 바꾼 명령, 훅(`.githooks/`, `.claude/hooks/gate.js`·`gate/`)이나 기록(`.git/arch-verified/`) 고치기.
+- 기획이 승인된 주기에서 자기 브랜치를 만들어 Bash로 코드를 쓰면 워커로 통과한다(합칠 때 검증은 거친다).
 - `CLAUDECODE=1`에 기대는 검사(승인 전 작업, main)는 Codex 등 다른 에이전트나 사람의 터미널에는 적용되지 않는다.
 - 원격 main은 GitHub 브랜치 보호가 맡는다.
 - 최종 보고와 캐묻기는 지시문(`planner.md`)으로 지킨다.
@@ -44,6 +46,7 @@ AI 코딩 에이전트와 사람이 함께 게임을 만드는 흐름을 프로�
 bash install.sh <프로젝트 폴더>
 ```
 
+- 설치 커밋은 사람이 터미널에서 한다. Claude Code 안에서는 main 커밋이 막힌다.
 - 요구 사항: git 2.38 이상(합치기 검사가 `git merge-tree --write-tree`를 쓴다. 낮으면 설치하지 않는다), Node.js.
 - 에이전트 셋, 게이트(입구 `gate.js`와 기능별 모듈 `gate/`), git 훅 둘(`pre-commit`, `pre-merge-commit`)을 복사하고 `settings.json`에 묶음 설정을 합친다(묶음 훅 항목만 갈아 끼우고 다른 훅은 그대로). `core.hooksPath`를 절대 경로로, `merge.ff`를 `false`로 둔다.
 - 원래 훅(설치 전 훅 폴더 `core.hooksPath`, 없으면 `.git/hooks`의 것과 `.githooks`에 이미 있던 것)은 `.githooks`에 남긴다. 묶음 훅과 이름이 같으면 `<이름>.project`가 되어 묶음 훅보다 먼저 돌고, 다른 이름(Git LFS의 `pre-push` 등)은 그대로 복사한다. 묶음 훅(`# arch-gate` 표지)은 다시 설치할 때 옮기지 않는다.
@@ -57,4 +60,4 @@ bash install.sh <프로젝트 폴더>
 bash tests/install.sh
 ```
 
-기능별 시험 파일을 차례로 돌려 합친다. 파일마다 자기 임시 저장소를 만들어 하나씩도 돈다(`bash tests/merge.sh`): `gate.sh`(입구·설정·commands), `record.sh`(판정 기록), `merge.sh`(합치기 검사), `worker.sh`(승인 전 작업 금지), `main.sh`(main 거부), `flow.sh`(주기 하나 전체), `install-hooks.sh`(설치). 공용 준비는 `tests/lib.sh`.
+기능별 시험 파일을 차례로 돌려 합친다. 파일마다 자기 임시 저장소를 만들어 하나씩도 돈다(`bash tests/merge.sh`): `gate.sh`(입구·설정·commands), `record.sh`(판정 기록), `merge.sh`(합치기 검사), `conflict.sh`(충돌 자동 되돌리기), `worker.sh`(승인 전 작업 금지), `main.sh`(main 거부), `flow.sh`(주기 하나 전체), `install-hooks.sh`(설치). 공용 준비는 `tests/lib.sh`.

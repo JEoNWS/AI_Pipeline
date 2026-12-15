@@ -2,7 +2,9 @@
 //
 //   node gate.js record   Claude Code SubagentStop 훅 (verifier).            → gate/record.js
 //                         보고 첫 줄이 「판정 통과 · 대상 <브랜치>」면 그 브랜치 끝 커밋의 트리를 기록한다.
-//   node gate.js          git pre-commit · pre-merge-commit 훅.
+//   node gate.js conflict Claude Code PostToolUse 훅 (Bash).                 → gate/conflict.js
+//                         주기 브랜치의 합치기가 충돌로 멈춰 있으면 git merge --abort 하고 종료 코드 2.
+//   node gate.js        git pre-commit · pre-merge-commit 훅.
 //                         설정이 잘못되면 문서 커밋까지 막는다.                  → gate/common.js
 //                         Claude Code 가 실행한 커밋(CLAUDECODE=1)이면 main·master 에서는 모두 막는다. → gate/main.js
 //                         주기 브랜치에서는 보호 경로(codePaths ∪ testPaths) 직접 커밋을 막고, 합치기를 검사한다. → gate/merge.js
@@ -14,6 +16,7 @@ const { spawnSync } = require('child_process');
 const { raw, fail, under, top, config, branch } = require('./gate/common');
 
 if (process.argv[2] === 'record') require('./gate/record').record();
+if (process.argv[2] === 'conflict') require('./gate/conflict').conflict();
 
 const cfg = config();
 require('./gate/main').checkMain();

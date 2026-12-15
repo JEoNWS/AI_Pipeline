@@ -44,7 +44,7 @@ ok bash "$src/install.sh" "$PWD"; ok bash "$src/install.sh" "$PWD"
 ok grep -q 'echo old' .githooks/pre-commit.project
 ok test ! -e .githooks/pre-merge-commit.project
 ok grep -q 'echo keep' .claude/settings.json
-ok test "$(grep -c 'hooks/gate.js' .claude/settings.json)" -eq 1
+ok test "$(grep -cF 'hooks/gate.js\" record' .claude/settings.json)" -eq 1
 
 # 훅 폴더 설정이 없어도 .githooks 에 있던 원래 pre-commit 은 pre-commit.project 로 옮겨 커밋 때 돈다
 mkdir -p "$tmp/gh/.githooks" && cd "$tmp/gh"
