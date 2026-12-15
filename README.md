@@ -12,11 +12,11 @@ AI 코딩 에이전트와 사람이 함께 게임을 만드는 흐름을 프로�
 | 사람이 정하는 곳 | 캐묻기에서 무엇을 만들지, 구조 승인(`cycle-NN.md`의 `사람 승인:` 줄), 재미, 범위, main 합치기 | 맡길 일(`/poteto-mode`)과 main 합치기. 워커는 묻지 않고, 되돌릴 수 있는 것은 골라서 한 뒤 이유를 말한다(`worker.md`). 멈추는 곳은 배포, 데이터 삭제, 공유 브랜치 force-push, 바깥 사람에게 보내는 메시지 |
 | 작업 단위 | 주기(`cycle-NN` 브랜치) 하나에 기능 여럿, 기능 하나에 워커 하나 | 플레이북 하나(Feature, Bug fix 등). 모든 플레이북은 PR 열기(Opening a PR)로 끝나고, 후속은 PR을 쌓는다 |
 | 구현 | 워커 서브에이전트가 자기 워크트리에서 테스트 하나 → 실패 확인 → 구현 → 통과. 코드는 포니테일 | `poteto-agent`(기본 Opus 5.5 xhigh)가 자기 워크트리에서 원칙 스킬(`principle-*`)을 따라 쓴다. Orca 안에서는 Orca 워커로, 동시에 2개까지 |
-| 검증 | 기능마다 검증 에이전트(편집 도구 없음)가 구조대로인지, 테스트가 진짜 잡는지 본다. 통과한 것만 합친다 | 이끄는 에이전트가 맞는 화면에서 직접 확인한다(Feature 5단계). 코드를 안 쓴 에이전트의 `PASS`·`FAIL`은 Shipping 플레이북에만 있다. 모든 PR 독립 검증: **예정** |
+| 검증 | 기능마다 검증 에이전트(편집 도구 없음)가 구조대로인지, 테스트가 진짜 잡는지 본다. 통과한 것만 합친다 | 이끄는 에이전트가 맞는 화면에서 직접 확인한다(Feature 5단계). 코드를 안 쓴 에이전트의 판정(`PASS`·`FAIL`)은 합치기나 쌓기까지 맡기는 플레이북 셋(Shipping, Autopilot-full, Autopilot-stack)에만 있고, 보통 플레이북은 그것 없이 PR 열기(Opening a PR)로 끝난다. 모든 PR 독립 검증: **예정** |
 | 강제 장치 | git 훅(`pre-commit`·`pre-merge-commit`), Claude Code 훅(`SubagentStop`·`PostToolUse`·`PostToolUseFailure`), `permissions.deny`, 에이전트별 도구 제한 | pstack 저장소에는 훅도 자동 시험도 없고 지시문뿐이다. 막는 것은 쓰는 프로젝트의 GitHub Actions가 PR마다 돌리는 빌드·테스트(예: OpenSea `.github/workflows/ci.yml`, `create-unity-ci` 스킬로 만든다). PR 형식 검사: **예정** |
 | 반복 실수 처리 | 따로 없다. 위 「무엇이 막나」의 장치뿐 | `correct` 스킬: 두 번 나온 실수를 구조 → 타입 → 린트 → 테스트 → 문서 순으로 막는다. 지금은 사람이 `/correct`로 부른다(`disable-model-invocation: true`). 사람이 바로잡으면 자동으로 돌기: **예정** |
-| main 합치기 | 사람. 에이전트의 main 커밋과 합치기 커밋은 커밋 훅이 막는다 | 사람. 약속으로 지킨다(무료 비공개 저장소라 브랜치 보호가 없다). 에이전트는 PR을 열고, Babysit는 합치지 않는다. Shipping 플레이북만 에이전트가 합친다 |
-| 설치 | 프로젝트마다 `bash install.sh <프로젝트 폴더>`. 파일이 프로젝트에 복사된다 | PC마다 한 번 `npx skills add JEoNWS/pstack -g`(사용자 폴더). 프로젝트에는 pstack 파일이 없다 |
+| main 합치기 | 사람. 에이전트의 main 커밋과 합치기 커밋은 커밋 훅이 막는다 | 사람. 약속으로 지킨다(무료 비공개 저장소라 브랜치 보호가 없다). 에이전트는 PR을 열고, Babysit는 합치지 않는다. Shipping과 Autopilot-full 플레이북에서는 에이전트가 합친다(Autopilot-stack은 검증에서 멈춘다) |
+| 설치 | 프로젝트마다 `bash install.sh <프로젝트 폴더>`. 파일이 프로젝트에 복사된다 | PC마다 한 번 `npx -y skills add JEoNWS/pstack -g -a claude-code --skill '*' --copy -y`(사용자 폴더). 이 명령은 포크 README 「Install this fork」에 있다(pstack `cycle-03` 브랜치, main에는 아직 없다). 프로젝트에는 pstack 파일이 없다 |
 | 보고 | 기획이 `cycle-NN.md` 「보고」에 표 한 장 | PR 본문(사람의 언어, 40줄 이하, `Why`·`What changed`·`Scope`·`Tradeoffs`·`Blast Radius`·`Verification`)과 플레이북마다 정한 답. 커밋 메시지·PR 제목은 영어 `type(scope): subject` |
 | 보이는 곳 | Claude Code 세션 하나(기획). 워커·검증은 그 세션의 서브에이전트 | Orca에서 워커마다 탭과 워크트리. 결과는 GitHub PR |
 
