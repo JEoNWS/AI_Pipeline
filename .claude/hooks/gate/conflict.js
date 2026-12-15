@@ -1,4 +1,4 @@
-// 충돌 자동 되돌리기. Claude Code PostToolUse(Bash) 훅이 node gate.js conflict 로 부른다.
+// 충돌 자동 되돌리기. Claude Code PostToolUse·PostToolUseFailure(Bash) 훅이 (충돌난 git merge 는 종료 1이라 Failure 쪽) node gate.js conflict 로 부른다.
 // 주기 브랜치의 합치기가 충돌로 멈춰 있으면 되돌린다. 기획이 손으로 푼 결과는 검증되지 않은 코드여서다.
 // 그 밖에는(저장소가 아니거나 JSON 이 깨져도) 일반 Bash 명령을 방해하지 않게 아무것도 하지 않는다.
 'use strict';

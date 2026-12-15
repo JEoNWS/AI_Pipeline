@@ -41,5 +41,12 @@ ok bash "$src/install.sh" "$PWD"
 count() { node -e 'const s=require(process.argv[1]);console.log((s.hooks.PostToolUse||[]).filter((e)=>e.matcher==="Bash"&&e.hooks.some((h)=>/gate\.js" conflict$/.test(h.command))).length)' "$(here)/.claude/settings.json"; }
 ok test "$(count)" = 1
 
+# 충돌난 git merge 는 실패(종료 1)여서 PostToolUse 가 아니라 PostToolUseFailure 로 온다. 거기도 하나, 다시 설치해도 하나
+countf() { node -e 'const s=require(process.argv[1]);console.log((s.hooks.PostToolUseFailure||[]).filter((e)=>e.matcher==="Bash"&&e.hooks.some((h)=>/gate\.js" conflict$/.test(h.command))).length)' "$(here)/.claude/settings.json"; }
+ok test "$(countf)" = 1
+ok bash "$src/install.sh" "$PWD"
+ok test "$(count)" = 1
+ok test "$(countf)" = 1
+
 echo "통과 $pass · 실패 $fail"
 [ "$fail" -eq 0 ]

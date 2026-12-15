@@ -37,6 +37,7 @@ AI 코딩 에이전트와 사람이 함께 게임을 만드는 흐름을 프로�
 - 이 장치는 **실수를 막는다.** 작정한 우회는 막지 않는다: cherry-pick·rebase·reset·`update-ref`로 브랜치 옮기기, `GIT_*` 환경 변수나 `CLAUDECODE`를 바꾼 명령, 훅(`.githooks/`, `.claude/hooks/gate.js`·`gate/`)이나 기록(`.git/arch-verified/`) 고치기.
 - 기획이 승인된 주기에서 자기 브랜치를 만들어 Bash로 코드를 쓰면 워커로 통과한다(합칠 때 검증은 거친다).
 - `CLAUDECODE=1`에 기대는 검사(승인 전 작업, main)는 Codex 등 다른 에이전트나 사람의 터미널에는 적용되지 않는다.
+- 충돌 자동 되돌리기는 Bash 호출이 끝난 뒤에 돈다. 그래서 한 명령 안에서 `git merge …; …; git commit`처럼 이어 쓰면 못 잡는다.
 - 원격 main은 GitHub 브랜치 보호가 맡는다.
 - 최종 보고와 캐묻기는 지시문(`planner.md`)으로 지킨다.
 
