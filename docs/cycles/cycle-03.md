@@ -68,6 +68,8 @@
 
 구조 고침 (2026-12-16, 사람 「4판도 고쳐」): 기능 8이 머리 주석의 낡은 「4판」을 「5판」으로 고친다 — `githooks/pre-commit:3`, `tests/main.sh:2`, `tests/gate.sh:2`, `tests/install-hooks.sh:2`. 4판에서 올라오는 일을 말하는 줄(`README.md:3·92`, `install.sh:5·51`)은 그대로 둔다.
 
+구조 고침 (2026-12-16, 기능 8 검증): Windows·macOS처럼 대소문자를 가리지 않는 파일 시스템에서는 `refs/heads/MAIN`이 main과 같은 브랜치라, 이름 비교는 대소문자를 가리지 않는다 — `githooks/reference-transaction`과 `.claude/hooks/gate/main.js` 둘 다. 기능 8이 `gate/main.js`도 고친다. README 한계는 실제 동작에 맞춘다.
+
 테스트 변경 승인 (주석 줄만): tests/main.sh tests/gate.sh tests/install-hooks.sh
 
 테스트 변경 승인: tests/merge.sh tests/record.sh tests/conflict.sh tests/worker.sh tests/flow.sh tests/install.sh tests/lib.sh tests/install-hooks.sh
