@@ -33,7 +33,7 @@
 ## 구조
 
 전역 인터페이스 (모든 워커에게 그대로 넘긴다):
-- 장부: `<git common dir>/arch/ledger.tsv`, 한 줄 = `시각(ISO)\t일\t사건\t시도 수`. 일 이름은 `cycle-NN/<짧은 영문>`. 사건은 `done`·`fail`·`fold`·`merged`·`reverted`.
+- 장부: `<git common dir>/arch/ledger.tsv`, 한 줄 = `시각(ISO)\t일\t사건\t시도 수`. 일 이름은 `cycle-NN/<짧은 이름>`(탭·줄바꿈 없음, 한글 가능). 사건은 `done`·`fail`·`fold`·`merged`·`reverted`.
 - `node .claude/arch/ledger.js done <일> -- <명령…>` / `merged <일>` / `reverted <일>` / `metrics [cycle-NN]`
 - `node .claude/arch/cross.js <프롬프트 파일>` → 종료 0이면 첫 줄 `모델: <이름>` 뒤에 답. 다른 회사 모델이 없거나 실패·시간 초과면 종료 3.
 - `node .claude/arch/slot.js <번호> <새 브랜치> <기준>` → 슬롯 경로 한 줄. 슬롯은 `.claude/worktrees/slot-<번호>`.
@@ -53,6 +53,8 @@
 웨이브 1의 넷은 엔진 없이 동시에. 같은 파일을 두 기능이 건드리지 않는다(`tests/install.sh`는 1이 줄이고 6이 더한다 — 6이 1 위에서 돈다).
 
 구조 고침 (2026-12-16, 승인 뒤): 기능 1의 rg 범위를 `.claude/hooks`·`settings.json`으로 좁히고, `.claude` 전체 0건은 기능 5의 완료 조건으로 옮겼다. `planner.md`가 기능 5의 파일이라 기능 1이 채울 수 없었다.
+
+구조 고침 (2026-12-16): 일 이름을 「짧은 영문」에서 「짧은 이름(탭·줄바꿈 없음, 한글 가능)」으로. 한글 경로·이름을 시험하는 구현을 그대로 받는다.
 
 테스트 변경 승인: tests/merge.sh tests/record.sh tests/conflict.sh tests/worker.sh tests/flow.sh tests/install.sh tests/lib.sh tests/install-hooks.sh
 
