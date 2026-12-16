@@ -30,6 +30,7 @@
 - 강제 장치는 넷만: main 보호 git 훅, 완료 스크립트, `permissions.deny`(`--no-verify`·`-n`·`core.hooksPath`), 빌드·테스트 커밋 훅. 나머지는 글로 두고, 반복되면 실수 교정이 장치로 바꾼다.
 - 이름: 5판(`VERSION` 5.0.0). 지금 4.0은 git 기록에 4판으로 남는다. README 3번 줄 「새 4판은 pstack」도 고친다.
 - main 보호 넓히기 (2026-12-16 사람 답 「① `reference-transaction` git 훅」): 에이전트(`CLAUDECODE=1`)가 main·master 브랜치를 옮기는 모든 git 명령을 `reference-transaction` 훅으로 막는다. 같은 main 보호 장치를 넓히는 것이라 장치는 넷 그대로. git 2.28 이상을 요구한다.
+- 완전히 막지 못하는 것은 막는 방식은 단순하게, 뚫렸을 때는 크게 보이게 (사람 2026-12-16 「완전히 막지 못하는건 막는방식은 단순하게 뚫렸을떄는 크게 보이게」). main: 막기는 지금의 커밋 훅(에이전트의 main 커밋·합치기)만. 보이기는 명령이 아니라 결과로 — 주기 시작 때 main 값과 보고 때 값이 다르면 보고 맨 위에 경고. 위 줄의 `reference-transaction` 훅(기능 8)은 버린다.
 
 ## 구조
 
@@ -53,6 +54,7 @@
 | 6. 설치 (웨이브 2) | `install.sh`, `tests/install-hooks.sh`, `tests/install.sh`(목록에 새 시험 더함) | 새 폴더(`.claude/arch/`, `.claude/skills/`, `templates/`의 틀)를 복사. 4.0에서 올라오면 옛 모듈(`gate/merge.js`·`worker.js`·`record.js`·`conflict.js`)과 settings의 옛 훅 줄을 지운다. settings에 `hooks`가 없어도 합치기가 깨지지 않게. git 2.38 요구는 merge-tree를 안 쓰면 뺀다 | `bash tests/install-hooks.sh`: 4.0을 깐 저장소에 다시 깔면 옛 모듈·훅 줄이 없고 원래 `pre-push`는 남음 |
 | 7. README·VERSION (웨이브 3) | `README.md`, `VERSION` | 5판으로 다시 쓴다: 목표 둘, 흐름, 장치 넷과 한계, 설치, 시험, 원천 다섯. 3번 줄 「새 4판은 pstack」을 지운다. `VERSION` 5.0.0 | `rg "새 4판은" README.md` 0건, `cat VERSION` = `5.0.0`, README에 적힌 경로가 모두 있음 |
 | 8. main 보호 넓히기 (웨이브 4) | 새 `githooks/reference-transaction`, `install.sh`(git 2.28 검사), `tests/main.sh`·`tests/install-hooks.sh`(덧붙이기만), `README.md`(장치 표·한계·요구 사항) | 상태가 `prepared`일 때 표준 입력의 줄에 `refs/heads/main`·`refs/heads/master`가 있고 `CLAUDECODE=1`이면 실패로 끝내 이동을 취소한다(메시지는 지금의 main 거부와 같게, `rebase`가 멈췄으면 `git rebase --abort`를 알림). 판정은 sh 훅 안에서 끝내고 node를 띄우지 않는다(커밋·가져오기마다 여러 번 불리므로). main·master 이름은 `gate/main.js`와 같게. 원래 `reference-transaction`이 있으면 설치기가 `.project`로 옮기고, 묶음 훅이 같은 입력으로 그것을 먼저 돌린다. git 2.28 미만이면 설치하지 않는다. README는 막는 것과 남는 한계(`.git/refs` 파일 직접 쓰기, `CLAUDECODE` 바꾸기, 훅 고치기)로 고친다 | `bash tests/main.sh`: 설치한 임시 저장소의 main에서 `CLAUDECODE=1`로 `merge --ff`·`rebase`·`cherry-pick`·`revert --no-edit`·`reset --hard`·`update-ref`·`am` 일곱이 모두 실패하고 main이 그대로다. 같은 명령을 사람(`CLAUDECODE` 없음)이 하면 되고, 에이전트가 main이 아닌 브랜치에서 `reset --hard`·`rebase`를 하면 된다 |
+| 9. main 바뀜 보이기 (웨이브 5) | `.claude/arch/ledger.js`, `tests/ledger.sh`(덧붙이기만), `.claude/agents/planner.md`, `templates/cycle.md`, `README.md`(장치 표·한계) | 새 `node .claude/arch/ledger.js start <cycle-NN>`: 사건 `start`, 넷째 칸에 그때 main 값(main이 없으면 master). `metrics <cycle-NN>`의 첫 줄: 값이 같으면 `main: 그대로 (<값>)`, 다르면 `⚠ 주기 동안 main 이 바뀜: <시작 값> → <지금 값>`, `start`가 없으면 `main: 시작 값 없음`. 기획은 주기 브랜치를 만들 때 `start`를 적고, 보고 틀은 맨 위에 그 첫 줄을 옮긴다. README는 main 보호를 「막기: 에이전트의 main 커밋·합치기 / 나머지 길은 보고 맨 위에 뜬다」로 적고, 누가 옮겼는지는 모른다(사람이 주기 중에 합쳐도 뜬다)를 한계에 | `bash tests/ledger.sh`: `start` 뒤 main이 그대로면 경고가 없고, 사람이 main을 옮기면 `metrics` 첫 줄이 두 값과 함께 경고를 낸다 |
 
 웨이브 1의 넷은 엔진 없이 동시에. 같은 파일을 두 기능이 건드리지 않는다(`tests/install.sh`는 1이 줄이고 6이 더한다 — 6이 1 위에서 돈다).
 
@@ -69,6 +71,8 @@
 구조 고침 (2026-12-16, 사람 「4판도 고쳐」): 기능 8이 머리 주석의 낡은 「4판」을 「5판」으로 고친다 — `githooks/pre-commit:3`, `tests/main.sh:2`, `tests/gate.sh:2`, `tests/install-hooks.sh:2`. 4판에서 올라오는 일을 말하는 줄(`README.md:3·92`, `install.sh:5·51`)은 그대로 둔다.
 
 구조 고침 (2026-12-16, 기능 8 검증): Windows·macOS처럼 대소문자를 가리지 않는 파일 시스템에서는 `refs/heads/MAIN`이 main과 같은 브랜치라, 이름 비교는 대소문자를 가리지 않는다 — `githooks/reference-transaction`과 `.claude/hooks/gate/main.js` 둘 다. 기능 8이 `gate/main.js`도 고친다. README 한계는 실제 동작에 맞춘다.
+
+웨이브 5는 기능 9 하나. 기능 8은 버린다(브랜치 `worktree-agent-a9d6f1b4e98a1306f`는 합치지 않는다).
 
 테스트 변경 승인 (주석 줄만): tests/main.sh tests/gate.sh tests/install-hooks.sh
 
