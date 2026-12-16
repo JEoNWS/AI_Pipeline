@@ -1,0 +1,17 @@
+# 주기 03 — 새 판 설계: 목표 둘을 바탕으로 네 원천에서 장점만 가져와 새로 짠다
+
+## 정한 것
+- 목표 1 (Lauren Tan, "All Code Is Slop", AI Engineer 2026-11, 00:48): 생산성은 크게 올리고, 코드 품질은 지키거나 더 좋게 한다. 실수 교정은 글이 아니라 구조·린트·테스트로.
+- 목표 2 (Addy Osmani, "Your Ambition is your Agent's Bottleneck", X 2026-12-02, https://x.com/addyosmani/status/2128026328871952420): 사람의 야망만 병목이어야 한다. 크게 맡기고, 검사가 따라오는 만큼만 배수를 올린다. 지표: 되돌린 비율, 근거→결정 시간, 제때 접은 실험 비율. 못 한 일은 IMPOSSIBLE.md.
+- 출발점은 없다(새로 짠다). 가져올 곳 넷: AI Pipeline 3.5.0(`claude/human-judgment-gate` 67b313c), 4.0(main db54017), pstack 포크(JEoNWS/pstack origin/main 02df251), superpowers(obra/superpowers 522986d).
+- 캐묻기: 에이전트가 목표와 자기 설계안을 한 번에 내놓고, 사람만 정할 것(재미·범위)은 추천을 붙여 한 번에 묻고 첫 답에서 끝낸다. 나머지는 에이전트가 정하고 끝에 「내가 내린 판정」으로 올려 사람은 틀린 것만 되돌린다 (superpowers brainstorming + pstack poteto-mode).
+
+## 구조
+| 기능 | 어디에 | 어떻게 | 테스트 (작동하는지 하나) |
+| --- | --- | --- | --- |
+
+사람 승인:
+
+## 보고
+| 기능 | 결과 | 확인한 것 (명령과 실패 수) | 사람이 볼 것 |
+| --- | --- | --- | --- |
