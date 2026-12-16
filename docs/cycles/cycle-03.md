@@ -81,3 +81,11 @@
 ## 보고
 | 기능 | 결과 | 확인한 것 (명령과 실패 수) | 사람이 볼 것 |
 | --- | --- | --- | --- |
+| 1. 장치 줄이기 | 합침 d2c2a87 | `bash tests/gate.sh` 실패 0, `bash tests/main.sh` 실패 0 (cycle-03 끝) | 4판 게이트 모듈 넷과 시험 다섯이 지워짐. settings에 훅 없음 |
+| 2. 장부와 지표 | 합침 9e59509 (불통과 1번: 첫·마지막 main 커밋을 시험이 못 가림 → 고침) | `bash tests/ledger.sh` 통과 49 · 실패 0 | `node .claude/arch/ledger.js metrics cycle-03`이 이번 주기는 0/0·「보고 없음」 — 이번 주기는 4판 기획 규칙으로 돌아 장부에 `merged`를 적지 않았다 |
+| 3. 다른 회사 모델 | 합침 4e2971f (불통과 1번: codex→gemini 순서·0 아닌 종료 미시험 → 고침) | `bash tests/cross.sh` 통과 34 · 실패 0 | 이 PC에는 codex·gemini가 없어 실제로는 종료 3(대신할 Claude 모델로) |
+| 4. 워크트리 슬롯 | 합침 f440e13 | `bash tests/slot.sh` 통과 26 · 실패 0 | Unity `Library`가 슬롯을 다시 쓸 때 남는지는 실제 Unity 프로젝트에서 안 봄 |
+| 5. 에이전트·스킬·틀 | 합침 e89e6af (불통과 1번: IMPOSSIBLE 규칙을 실행할 말이 기획 글에 없음 → 고침; MIT 고지를 설치에도) | `bash tests/docs.sh` 통과 29 · 실패 0 | 새 세션에서 기획·워커·검증 글이 실제로 그대로 도는지는 안 돌려 봄 |
+| 6. 설치 | 합침 dad9f23 | `bash tests/install-hooks.sh` 통과 76 · 실패 0 | 4판 업그레이드 시험은 커밋 db54017이 있어야 돌아 얕은 클론에서 실패 |
+| 7. README·VERSION | 합침 b0287a6 (불통과 1번: main 보호 한계를 좁게 적음 → 고침) | `bash tests/install.sh` 통과 235 · 실패 0, `cat VERSION` = 5.0.0 | README 한계 절이 main 보호의 빈틈(`merge --ff`·`rebase`·`cherry-pick`·`revert`·`reset`·`update-ref`)을 그대로 적음 — 기능 8이 미뤄져 이 빈틈은 남아 있다 |
+| 8. main 보호 넓히기 | 미룸 (불통과 3번: ① 대소문자 다른 이름 `MAIN`으로 우회 → 고침 ② `branch -m/-c MAIN`이 훅 밖 → 한계로 적음 ③ `git reflog delete --updateref main@{0}`도 훅 밖인데 README가 빠뜨림). 브랜치 `worktree-agent-a9d6f1b4e98a1306f`(8293a70)에 남김 | 그 워크트리에서 `bash tests/install.sh` 통과 364 · 실패 0, 훅을 약하게 바꾸면 `tests/main.sh` 실패 35·10·2·1·1 | 다음 주기에 이 브랜치에서 README 한 줄과 시험을 더해 다시 검증할지, `permissions.deny`(`git branch -m/-M/-c/-C`, `--updateref`)와 훅 폴더를 `.git` 안으로 옮기는 일과 묶을지 |
