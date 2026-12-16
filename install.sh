@@ -65,7 +65,7 @@ for (const ev of Object.keys(hooks)) {
     .filter((e) => e.hooks.length);
   if (!hooks[ev].length) delete hooks[ev];
 }
-for (const ev of Object.keys(a.hooks)) hooks[ev] = [...(hooks[ev] || []), ...a.hooks[ev]];
+for (const ev of Object.keys(a.hooks || {})) hooks[ev] = [...(hooks[ev] || []), ...a.hooks[ev]];
 b.hooks = hooks;
 fs.writeFileSync(to, JSON.stringify(b, null, 2) + "\n");
 ' "$src/.claude/settings.json" "$dst/.claude/settings.json"

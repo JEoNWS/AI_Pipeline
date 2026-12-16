@@ -34,7 +34,7 @@ ok bash "$src/install.sh" "$PWD"
 ok grep -q 'echo c' .githooks/pre-commit.project
 
 # 설치 전 훅 폴더가 다른 폴더(core.hooksPath 상대 경로)여도 원래 훅은 .githooks 로 옮긴다.
-# 다시 설치해도 묶음 훅(# arch-gate)은 감싸지 않고, 사용자 Claude 훅은 남고 묶음 훅 항목은 하나다
+# 다시 설치해도 묶음 훅(# arch-gate)은 감싸지 않고, 사용자 Claude 훅은 남고 묶음 훅 항목은 없다
 mkdir -p "$tmp/custom/hooks-old" "$tmp/custom/.claude" && cd "$tmp/custom"
 ok git init -q -b main
 git config core.hooksPath hooks-old
@@ -44,7 +44,7 @@ ok bash "$src/install.sh" "$PWD"; ok bash "$src/install.sh" "$PWD"
 ok grep -q 'echo old' .githooks/pre-commit.project
 ok test ! -e .githooks/pre-merge-commit.project
 ok grep -q 'echo keep' .claude/settings.json
-ok test "$(grep -cF 'hooks/gate.js\" record' .claude/settings.json)" -eq 1
+ok test "$(grep -cF 'hooks/gate.js' .claude/settings.json)" -eq 0
 
 # 훅 폴더 설정이 없어도 .githooks 에 있던 원래 pre-commit 은 pre-commit.project 로 옮겨 커밋 때 돈다
 mkdir -p "$tmp/gh/.githooks" && cd "$tmp/gh"

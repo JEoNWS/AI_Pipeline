@@ -11,8 +11,6 @@ pass=0; fail=0
 ok()  { if "$@" >/dev/null 2>&1; then pass=$((pass+1)); else fail=$((fail+1)); echo "실패: $*"; fi; }
 no()  { if "$@" >/dev/null 2>&1; then fail=$((fail+1)); echo "실패(통과하면 안 됨): $*"; else pass=$((pass+1)); fi; }
 
-verify() { printf '{"last_assistant_message":"%s"}' "$1" | node .claude/hooks/gate.js record; }
-
 # 준비 단계는 ok 로 감싼다. 준비가 실패하면 그 자리에서 실패로 세어, 뒤의 no 가 엉뚱하게 통과하지 않는다.
 cfg_default='{ "codePaths": ["src/"], "testPaths": ["tests/"], "commands": ["test ! -e src/broken"] }'
 # 설치한 새 저장소 하나로 옮겨 간다. $1 = 폴더 이름, $2 = arch.json (없으면 기본)
