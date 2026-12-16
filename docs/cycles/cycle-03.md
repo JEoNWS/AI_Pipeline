@@ -52,9 +52,9 @@
 
 웨이브 1의 넷은 엔진 없이 동시에. 같은 파일을 두 기능이 건드리지 않는다(`tests/install.sh`는 1이 줄이고 6이 더한다 — 6이 1 위에서 돈다).
 
-테스트 변경 승인:
+테스트 변경 승인: tests/merge.sh tests/record.sh tests/conflict.sh tests/worker.sh tests/flow.sh tests/install.sh tests/lib.sh tests/install-hooks.sh
 
-사람 승인:
+사람 승인: 2026-12-16 「ㅇㅋ 시험 지우는 것까지 승인 ㄱㄱ」
 
 ## 보고
 | 기능 | 결과 | 확인한 것 (명령과 실패 수) | 사람이 볼 것 |
