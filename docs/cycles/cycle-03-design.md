@@ -26,12 +26,12 @@
 | 1 캐묻기 | 목표·설계안을 한 번에, 사람만 정할 것(재미·범위)만 추천 붙여 묻고 첫 답에서 끝. 나머지는 에이전트가 정해 「내가 내린 판정」으로 | superpowers brainstorming, pstack poteto-mode, NEX tree-loop 2-4 | 정함 |
 | 2 계획 | 코드 없이 결정만, 전역 제약·인터페이스, 일마다 반증 가능한 완료 조건(명령 0), 쪼개기는 워커 | superpowers writing-plans, 3.5.0 arch-plan, pstack figure-it-out | 정함 |
 | 3 구현 | 묻지 않고 「판정: 무엇 — 왜 — 틀리면 대가」. 멈추는 곳 다섯(배포, 데이터 삭제, 공유 브랜치 force-push, 바깥 메시지, 유료 의존성). 완료는 스크립트가 명령 0일 때만 적는다 | superpowers executing-plans·task-done, pstack worker.md, 3.5.0 | 정함 |
-| 3 구현 | 같은 파일을 건드리는 일은 한 워커로 묶고, 의존은 웨이브로 푼다 | NEX tree-loop 2-2 | 제안 |
+| 3 구현 | 같은 파일을 건드리는 일은 한 워커로 묶고, 의존은 웨이브로 푼다 | NEX tree-loop 2-2 | 정함 |
 | 4 검증 | 일마다: 완료 조건 명령 0, 3번 실패면 접고 IMPOSSIBLE.md | superpowers task-done, NEX full-loop 2-2 | 제안 |
 | 4 검증 | 합칠 때마다: 검증 명령 다시. 3번 안에 못 고치면 그 합치기를 되돌린다 | NEX tree-loop 4-4 | 정함 |
 | 4 검증 | 주기 끝 한 번: 완료 조건마다 읽기 전용 반박 에이전트 + 빠진 요구 스위퍼(자동), 관점별 리뷰(정확성·성능·단순화·유니티, 재현 시나리오 없는 지적은 버림). 심각한 지적이 남으면 한 웨이브 더 | NEX nex-goal-check·nex-code-review, superpowers 마지막 브랜치 리뷰 | 정함 |
 | 5 합치기 | 끝나는 순서대로 `--no-ff`. main은 사람만 — 에이전트의 main 커밋·합치기는 git 훅이 막는다 | NEX tree-loop 4-4, 4.0 `gate/main.js` | 제안 |
-| 5 충돌 | 같은 워커가 주기 브랜치를 자기 브랜치에 합쳐 푼다 (기획이 코드를 쓰지 않는다) | 4.0 `gate/conflict.js` | 질문 |
+| 5 충돌 | 미리: 일 쌍 점검표 + 같은 파일은 한 워커. 나면: 그 워커가 주기 브랜치를 합쳐 푼다. 합치기 직전 영향 판정으로 필요할 때만 다시 맞춘다. 세 번째면 기획이 순서를 다시 짠다 | superpowers preflight, NEX tree-loop 2-2, 4.0 `gate/conflict.js`, pstack autopilot-full.md:19 | 정함 |
 | 6 보고 | 「내가 내린 판정」 원문 그대로 + 사람이 판단할 것은 판단 형식 표(번호·문제·원인·방식 A·B·C·추천, 「J2 B」로 답) + 주장마다 측정함/추론함/추측 | superpowers finishing, 3.5.0 판단 형식, pstack poteto-mode | 제안 |
 | 7 실수 교정 | 사람이 바로잡으면 에이전트가 스스로 `correct`: 구조 → 타입 → 고칠 길을 말하는 린트 → 테스트 → 문서. 새 검사가 실제 과거 실수에서 실패함을 증명, 설명 문장은 지운다 | pstack correct, 3.5.0 arch-correct, superpowers 스킬 린트 | 제안 |
 | 8 병렬·규모 | 웨이브 병렬. 워크트리 슬롯을 다시 써서 Unity `Library` 캐시를 남긴다. 합친 것 0인 웨이브가 2번 이어지면 멈추고 보고 | NEX tree-loop, 3.5.0 슬롯 | 제안 |
@@ -56,7 +56,6 @@
 
 ## 아직 사람에게 물을 것
 
-2. 5 충돌을 누가 푸는가
 3. 실제 게임 구동 검증(pstack `verify-<앱>`)을 넣는가
 4. 다른 회사 모델 판정을 넣는가
 5. 이름과 버전
