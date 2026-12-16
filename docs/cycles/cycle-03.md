@@ -29,6 +29,7 @@
 - IMPOSSIBLE.md: 접은 일의 맡긴 프롬프트·준 재료·실패한 검사. 모델이 바뀌면 다시 시도. 「시험해 보고 기각함」은 다시 제안하지 않을 조건과 함께 (Osmani, superpowers).
 - 강제 장치는 넷만: main 보호 git 훅, 완료 스크립트, `permissions.deny`(`--no-verify`·`-n`·`core.hooksPath`), 빌드·테스트 커밋 훅. 나머지는 글로 두고, 반복되면 실수 교정이 장치로 바꾼다.
 - 이름: 5판(`VERSION` 5.0.0). 지금 4.0은 git 기록에 4판으로 남는다. README 3번 줄 「새 4판은 pstack」도 고친다.
+- main 보호 넓히기 (2026-12-16 사람 답 「① `reference-transaction` git 훅」): 에이전트(`CLAUDECODE=1`)가 main·master 브랜치를 옮기는 모든 git 명령을 `reference-transaction` 훅으로 막는다. 같은 main 보호 장치를 넓히는 것이라 장치는 넷 그대로. git 2.28 이상을 요구한다.
 
 ## 구조
 
@@ -51,6 +52,7 @@
 | 5. 에이전트·스킬·틀 (웨이브 2) | `.claude/agents/planner.md`·`worker.md`·`verifier.md`, 새 `.claude/skills/correct/SKILL.md`, `.claude/skills/verify-setup/SKILL.md`·`references/unity.md`, 새 `templates/cycle.md`·`templates/IMPOSSIBLE.md`, 새 `THIRD-PARTY-NOTICES.md`, 새 `tests/docs.sh` | 「정한 것」 전부를 글로: planner = 캐묻기 한 번·계획 틀·첫 웨이브 전 일 쌍 점검표·웨이브와 슬롯·합치기 직전 영향 판정·주기 끝 검증(반박·스위퍼·관점 리뷰·cross.js·게임 동작이 바뀌면 verify)·보고 틀·멈춤 규칙·배수. worker = 묻지 않음, 판정 한 줄, 멈춤 다섯, 슬롯에서 일함, 완료는 `ledger.js done`으로만, 충돌은 주기 브랜치를 자기 브랜치에 합쳐 푼다. verifier = 읽기 전용, 받은 모드 하나, 증거·재현 없는 지적은 버림. correct·verify-setup은 pstack 원문을 옮기고(MIT 고지), correct는 모델이 부를 수 있게 | `bash tests/docs.sh`: 에이전트·스킬마다 머리말 `name`·`description`, 본문의 `.claude/arch/*.js` 경로가 모두 있음, `correct`에 `disable-model-invocation` 없음, `rg "arch-verified\|사람 승인\|merge-tree" .claude` 0건 |
 | 6. 설치 (웨이브 2) | `install.sh`, `tests/install-hooks.sh`, `tests/install.sh`(목록에 새 시험 더함) | 새 폴더(`.claude/arch/`, `.claude/skills/`, `templates/`의 틀)를 복사. 4.0에서 올라오면 옛 모듈(`gate/merge.js`·`worker.js`·`record.js`·`conflict.js`)과 settings의 옛 훅 줄을 지운다. settings에 `hooks`가 없어도 합치기가 깨지지 않게. git 2.38 요구는 merge-tree를 안 쓰면 뺀다 | `bash tests/install-hooks.sh`: 4.0을 깐 저장소에 다시 깔면 옛 모듈·훅 줄이 없고 원래 `pre-push`는 남음 |
 | 7. README·VERSION (웨이브 3) | `README.md`, `VERSION` | 5판으로 다시 쓴다: 목표 둘, 흐름, 장치 넷과 한계, 설치, 시험, 원천 다섯. 3번 줄 「새 4판은 pstack」을 지운다. `VERSION` 5.0.0 | `rg "새 4판은" README.md` 0건, `cat VERSION` = `5.0.0`, README에 적힌 경로가 모두 있음 |
+| 8. main 보호 넓히기 (웨이브 4) | 새 `githooks/reference-transaction`, `install.sh`(git 2.28 검사), `tests/main.sh`·`tests/install-hooks.sh`(덧붙이기만), `README.md`(장치 표·한계·요구 사항) | 상태가 `prepared`일 때 표준 입력의 줄에 `refs/heads/main`·`refs/heads/master`가 있고 `CLAUDECODE=1`이면 실패로 끝내 이동을 취소한다(메시지는 지금의 main 거부와 같게, `rebase`가 멈췄으면 `git rebase --abort`를 알림). 판정은 sh 훅 안에서 끝내고 node를 띄우지 않는다(커밋·가져오기마다 여러 번 불리므로). main·master 이름은 `gate/main.js`와 같게. 원래 `reference-transaction`이 있으면 설치기가 `.project`로 옮기고, 묶음 훅이 같은 입력으로 그것을 먼저 돌린다. git 2.28 미만이면 설치하지 않는다. README는 막는 것과 남는 한계(`.git/refs` 파일 직접 쓰기, `CLAUDECODE` 바꾸기, 훅 고치기)로 고친다 | `bash tests/main.sh`: 설치한 임시 저장소의 main에서 `CLAUDECODE=1`로 `merge --ff`·`rebase`·`cherry-pick`·`revert --no-edit`·`reset --hard`·`update-ref`·`am` 일곱이 모두 실패하고 main이 그대로다. 같은 명령을 사람(`CLAUDECODE` 없음)이 하면 되고, 에이전트가 main이 아닌 브랜치에서 `reset --hard`·`rebase`를 하면 된다 |
 
 웨이브 1의 넷은 엔진 없이 동시에. 같은 파일을 두 기능이 건드리지 않는다(`tests/install.sh`는 1이 줄이고 6이 더한다 — 6이 1 위에서 돈다).
 
@@ -61,6 +63,8 @@
 구조 고침 (2026-12-16): 웨이브 2 전에 틀의 설치 경로와 완료 조건 명령 감싸기를 전역 인터페이스에 더했다. `tests/install.sh` 목록에는 기능 6이 `ledger cross slot docs`를 더한다(`docs.sh`는 기능 5가 만든다 — 둘을 합친 뒤에 전체가 돈다).
 
 구조 고침 (2026-12-16): 기능 5가 `install.sh`에 한 줄을 더한다 — `THIRD-PARTY-NOTICES.md`를 프로젝트 `.claude/arch/THIRD-PARTY-NOTICES.md`로 복사(MIT는 사본마다 고지를 함께 두라고 한다). 기능 5는 먼저 cycle-03을 자기 브랜치에 합친다.
+
+웨이브 4는 기능 8 하나. 기능 7이 쓴 README를 다시 고치므로 합친 cycle-03(b0287a6) 위에서 돈다. 기존 시험 줄은 고치지 않는다.
 
 테스트 변경 승인: tests/merge.sh tests/record.sh tests/conflict.sh tests/worker.sh tests/flow.sh tests/install.sh tests/lib.sh tests/install-hooks.sh
 
