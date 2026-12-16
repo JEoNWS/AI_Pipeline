@@ -66,6 +66,10 @@
 
 웨이브 4는 기능 8 하나. 기능 7이 쓴 README를 다시 고치므로 합친 cycle-03(b0287a6) 위에서 돈다. 기존 시험 줄은 고치지 않는다.
 
+구조 고침 (2026-12-16, 사람 「4판도 고쳐」): 기능 8이 머리 주석의 낡은 「4판」을 「5판」으로 고친다 — `githooks/pre-commit:3`, `tests/main.sh:2`, `tests/gate.sh:2`, `tests/install-hooks.sh:2`. 4판에서 올라오는 일을 말하는 줄(`README.md:3·92`, `install.sh:5·51`)은 그대로 둔다.
+
+테스트 변경 승인 (주석 줄만): tests/main.sh tests/gate.sh tests/install-hooks.sh
+
 테스트 변경 승인: tests/merge.sh tests/record.sh tests/conflict.sh tests/worker.sh tests/flow.sh tests/install.sh tests/lib.sh tests/install-hooks.sh
 
 사람 승인: 2026-12-16 「ㅇㅋ 시험 지우는 것까지 승인 ㄱㄱ」
