@@ -29,7 +29,7 @@ flowchart LR
 | 4. 검증 세 겹 | 스크립트, 기획, 검증 에이전트 | 일마다: 완료 조건 명령이 0이어야 `.claude/arch/ledger.js`가 완료로 적는다. 3번 실패하면 접고 `docs/IMPOSSIBLE.md`에. 합칠 때마다: 검증 명령(`.claude/arch.json` `commands`)을 다시 돌리고, 3번 안에 못 고치면 그 합치기를 되돌린다. 주기 끝 한 번: 완료 조건마다 읽기 전용 반박, 빠진 요구 스위퍼, 관점 리뷰(정확성·성능·단순화, `.cs`가 바뀌면 유니티). 반박 하나는 다른 회사 모델로(`.claude/arch/cross.js`). 게임 동작이 바뀐 주기에만 `verify-<앱>`으로 실제 게임을 띄운다. 증거·재현 없는 지적은 버리고, 심각한 지적이 남으면 한 웨이브 더 |
 | 5. 합치기 | 기획 | 끝나는 순서대로 주기 브랜치에 `git merge --no-ff`. 직전에 영향이 있나를 판정해 필요할 때만 워커가 주기 브랜치를 자기 브랜치에 합쳐 다시 맞춘다. 충돌도 워커가 푼다. 같은 일의 세 번째 충돌이면 기획이 순서를 다시 짠다 |
 | 6. 보고 | 기획 → 사람 | `cycle-NN.md`의 「보고」: 결과 표, 「내가 내린 판정」 원문 그대로, 판단 형식 표(J1·J2…, 「J2 B」로 답), 주장마다 측정함/추론함/추측, 주기 끝 검증 결과, 지표, 접은 일 |
-| 7. main | 사람 | 틀린 판정만 되돌리고, 플레이하고, main에 `--no-ff`로 합친다 |
+| 7. main | 사람 | 틀린 판정만 되돌리고, 플레이하고, main에 `git merge`로 합친다. 설치가 `merge.ff=false`를 걸어 두어 `git merge`가 합치기 커밋을 만든다(지표 근거→결정 시간이 이걸로 잰다) |
 
 멈추고 보고하는 곳은 다섯이다: 배포, 데이터 삭제, 공유 브랜치 force-push, 바깥 사람에게 보내는 메시지, 유료 의존성. 기획은 합친 것이 0인 웨이브가 2번 이어져도 멈춘다. 동시 워커 수와 일 크기(배수)는 되돌린 비율이 낮을 때만 올린다.
 
@@ -47,7 +47,7 @@ flowchart LR
 
 | 장치 | 막는 것 | 어디 |
 | --- | --- | --- |
-| main 보호 git 훅 | Claude Code가 실행한(`CLAUDECODE=1`) main·master 커밋과 합치기 커밋. 문서만 바꿔도 막는다. `merge.ff=false`라 `git merge`도 훅을 거친다 | `.claude/hooks/gate/main.js` (`.githooks/pre-commit`·`pre-merge-commit`이 부른다) |
+| main 보호 git 훅 | Claude Code가 실행한(`CLAUDECODE=1`) main·master의 `git commit`과 합치기 커밋(pre-commit·pre-merge-commit). 문서만 바꿔도 막는다. `merge.ff=false`라 옵션 없는 `git merge`도 훅을 거친다. 이 두 훅을 부르지 않고 main을 옮기는 명령은 못 막는다(한계) | `.claude/hooks/gate/main.js` (`.githooks/pre-commit`·`pre-merge-commit`이 부른다) |
 | 완료 스크립트 | 완료 조건 명령이 0이 아닌데 「완료」로 적기. 같은 일의 세 번째 실패면 「접음」 | `.claude/arch/ledger.js done` |
 | `permissions.deny` | `--no-verify`, `git commit -n`, `core.hooksPath`, `--ff-only` | `.claude/settings.json` |
 | 빌드·테스트 커밋 훅 | `codePaths` ∪ `testPaths`가 바뀐 커밋에서 `commands`가 실패한 것. `commands`가 비면 코드 커밋을 막고, 설정이 잘못되면(배열이 아니거나 `codePaths`가 빔) 문서 커밋까지 막는다 | `.claude/hooks/gate.js`, `.claude/hooks/gate/common.js` |
@@ -58,7 +58,8 @@ flowchart LR
 
 ### 한계
 
-- 이 장치는 **실수를 막는다.** 작정한 우회는 막지 않는다: `git merge --ff`(설정 `merge.ff=false`를 명령 줄이 이긴다)나 `reset`·`update-ref`로 main 옮기기, `GIT_*` 환경 변수나 `CLAUDECODE`를 바꾼 명령, 훅(`.githooks/`, `.claude/hooks/`) 고치기, 장부 파일 직접 고치기.
+- main 보호는 pre-commit·pre-merge-commit 훅이라 `git commit`과 합치기 커밋만 막는다. 이 두 훅을 부르지 않는 다음 명령은 Claude Code 안에서도(`CLAUDECODE=1`) main을 훅 없이 옮기고 종료 0으로 끝난다: `git merge --ff <브랜치>`(설정 `merge.ff=false`를 명령 줄이 이긴다), `git rebase <브랜치>`, `git cherry-pick <브랜치>`, `git revert --no-edit HEAD`, `git reset`·`git update-ref`. 이 가운데 `permissions.deny`에 든 것은 없다(main을 옮기는 것으로는 `--ff-only`만 들어 있다). 그래서 에이전트가 이 명령으로 main을 옮기지 않는 것은 글(`planner.md`의 「main에 커밋하거나 합치지 않는다」)에만 기댄다.
+- 이 장치는 **실수를 막는다.** 작정한 우회는 막지 않는다: `GIT_*` 환경 변수나 `CLAUDECODE`를 바꾼 명령, 훅(`.githooks/`, `.claude/hooks/`) 고치기, 장부 파일 직접 고치기.
 - `CLAUDECODE=1`에 기대는 main 보호는 Codex 등 다른 에이전트나 사람의 터미널에는 적용되지 않는다.
 - 완료 스크립트는 완료 조건 명령의 종료 코드만 본다. 명령이 약하면 약한 대로 통과한다. 그래서 주기 끝 반박이 있다.
 - 기획과 검증에는 편집 도구가 없지만 Bash가 있다. 기획이 Bash로 코드를 쓰는 것을 막는 장치는 없다(커밋 훅의 빌드·테스트만 거친다).
@@ -103,7 +104,7 @@ bash install.sh <프로젝트 폴더>
 | `githooks/pre-commit`, `githooks/pre-merge-commit` | `.githooks/` | 늘 덮어씀 |
 | `.claude/settings.json` | `.claude/settings.json`에 합침 | `agent`·`worktree`는 묶음 것으로, `permissions.deny`는 더한다. 묶음 훅 줄만 빼고 다른 훅과 키는 그대로. 남는 훅이 없으면 `hooks` 키를 지운다 |
 
-- git 설정: `core.hooksPath`를 `.githooks`의 절대 경로로(워크트리에서도 메인 폴더의 훅을 쓰게), `merge.ff`를 `false`로.
+- git 설정: `core.hooksPath`를 `.githooks`의 절대 경로로(워크트리에서도 메인 폴더의 훅을 쓰게), `merge.ff`를 `false`로. 그래서 `git merge --squash <브랜치>`는 `fatal: options '--squash' and '--no-ff.' cannot be used together`로 멈춘다. 사람은 `git merge --squash --ff <브랜치>` 뒤 `git commit`으로 한다(Claude Code 안에서는 그 `git commit`이 막힌다).
 - 원래 훅(설치 전 훅 폴더 `core.hooksPath`, 없으면 `.git/hooks`의 것과 `.githooks`에 이미 있던 것)은 `.githooks`에 남긴다. 묶음 훅과 이름이 같으면 `<이름>.project`가 되어 묶음 훅보다 먼저 돌고, 다른 이름(Git LFS의 `pre-push` 등)은 그대로 복사한다. 묶음 훅(`# arch-gate` 표지)은 다시 설치할 때 옮기지 않는다.
 - `.claude/arch.json`을 채운다: `codePaths`(코드·데이터 폴더, 비면 안 된다), `testPaths`(테스트 폴더, `*` 가능), `commands`(빌드·테스트 명령).
 - 코드 스타일은 포니테일 플러그인: `/plugin marketplace add DietrichGebert/ponytail` → `/plugin install ponytail@ponytail`.
