@@ -31,8 +31,28 @@
 - 이름: 5판(`VERSION` 5.0.0). 지금 4.0은 git 기록에 4판으로 남는다. README 3번 줄 「새 4판은 pstack」도 고친다.
 
 ## 구조
+
+전역 인터페이스 (모든 워커에게 그대로 넘긴다):
+- 장부: `<git common dir>/arch/ledger.tsv`, 한 줄 = `시각(ISO)\t일\t사건\t시도 수`. 일 이름은 `cycle-NN/<짧은 영문>`. 사건은 `done`·`fail`·`fold`·`merged`·`reverted`.
+- `node .claude/arch/ledger.js done <일> -- <명령…>` / `merged <일>` / `reverted <일>` / `metrics [cycle-NN]`
+- `node .claude/arch/cross.js <프롬프트 파일>` → 종료 0이면 첫 줄 `모델: <이름>` 뒤에 답. 다른 회사 모델이 없거나 실패·시간 초과면 종료 3.
+- `node .claude/arch/slot.js <번호> <새 브랜치> <기준>` → 슬롯 경로 한 줄. 슬롯은 `.claude/worktrees/slot-<번호>`.
+- git 훅은 `.claude/hooks/gate.js`(이름 유지, 설치기가 이 이름으로 옛 훅 줄을 걸러 낸다).
+- 시험은 4.0 방식: `tests/<기능>.sh`가 `tests/lib.sh`를 source하고 마지막 줄 `통과 N · 실패 M`.
+
 | 기능 | 어디에 | 어떻게 | 테스트 (작동하는지 하나) |
 | --- | --- | --- | --- |
+| 1. 장치 줄이기 (웨이브 1) | `.claude/hooks/gate.js`, `gate/common.js`, `gate/main.js`, `.claude/settings.json`, `tests/install.sh`(목록), `tests/lib.sh`. 지움: `gate/merge.js`·`worker.js`·`record.js`·`conflict.js`, `tests/merge.sh`·`record.sh`·`conflict.sh`·`worker.sh`·`flow.sh` | git 훅은 둘만 한다: Claude Code가 실행한 커밋이면 main·master 커밋·합치기 거부, `codePaths`∪`testPaths`가 바뀐 커밋이면 `commands`. 승인 줄·검증 기록·합치기 검사·충돌 훅을 없앤다. settings.json은 `agent`·`worktree`·`permissions.deny`만 남기고 `hooks`를 지운다 | `bash tests/install.sh` 통과, 실패 0 (gate·main·install-hooks). `rg "arch-verified\|사람 승인\|merge-tree" .claude` 0건 |
+| 2. 장부와 지표 (웨이브 1) | 새 `.claude/arch/ledger.js`, `tests/ledger.sh` | `done`: 명령을 돌려 0이면 `done`, 아니면 `fail`을 적고 명령의 종료 코드로 끝낸다. 같은 일의 세 번째 `fail`이면 `fold`도 적고 「접음」을 출력. `metrics`: 되돌린 비율(`reverted`/`merged`), 근거→결정 시간(주기 「## 보고」 커밋 시각 → 그 커밋을 처음 담은 main 커밋 시각, git log로), 제때 접은 비율(`fold` 가운데 시도 3 이하) | `bash tests/ledger.sh`: 실패하는 명령은 `done` 줄이 없고 세 번째에 `fold`; 고정 장부로 `metrics` 세 숫자가 맞음 |
+| 3. 다른 회사 모델 (웨이브 1) | 새 `.claude/arch/cross.js`, `tests/cross.sh` | PATH에서 `codex`(`codex exec`) → `gemini`(`gemini -p`) 순으로 찾아 프롬프트를 넘긴다. 없음·0이 아님·시간 초과(기본 600초, `ARCH_CROSS_TIMEOUT`)는 모두 종료 3 | `bash tests/cross.sh`: 가짜 `codex`를 PATH에 두면 `모델: codex`와 그 답; 둘 다 없으면 3; 멈추는 가짜는 시간 초과로 3 |
+| 4. 워크트리 슬롯 (웨이브 1) | 새 `.claude/arch/slot.js`, `tests/slot.sh` | 슬롯이 없으면 `git worktree add`, 있으면 그 안에서 `<기준>`으로부터 새 브랜치로 바꾼다. 무시된 파일(Unity `Library/`)은 남긴다. 커밋 안 된 변경이 있으면 거부. `.claude/worktrees/`를 `.git/info/exclude`에 넣는다 | `bash tests/slot.sh`: 다시 쓸 때 무시된 `Library/x`가 남음; 더러운 슬롯은 거부, 종료 0이 아님 |
+| 5. 에이전트·스킬·틀 (웨이브 2) | `.claude/agents/planner.md`·`worker.md`·`verifier.md`, 새 `.claude/skills/correct/SKILL.md`, `.claude/skills/verify-setup/SKILL.md`·`references/unity.md`, 새 `templates/cycle.md`·`templates/IMPOSSIBLE.md`, 새 `THIRD-PARTY-NOTICES.md`, 새 `tests/docs.sh` | 「정한 것」 전부를 글로: planner = 캐묻기 한 번·계획 틀·첫 웨이브 전 일 쌍 점검표·웨이브와 슬롯·합치기 직전 영향 판정·주기 끝 검증(반박·스위퍼·관점 리뷰·cross.js·게임 동작이 바뀌면 verify)·보고 틀·멈춤 규칙·배수. worker = 묻지 않음, 판정 한 줄, 멈춤 다섯, 슬롯에서 일함, 완료는 `ledger.js done`으로만, 충돌은 주기 브랜치를 자기 브랜치에 합쳐 푼다. verifier = 읽기 전용, 받은 모드 하나, 증거·재현 없는 지적은 버림. correct·verify-setup은 pstack 원문을 옮기고(MIT 고지), correct는 모델이 부를 수 있게 | `bash tests/docs.sh`: 에이전트·스킬마다 머리말 `name`·`description`, 본문의 `.claude/arch/*.js` 경로가 모두 있음, `correct`에 `disable-model-invocation` 없음 |
+| 6. 설치 (웨이브 2) | `install.sh`, `tests/install-hooks.sh`, `tests/install.sh`(목록에 새 시험 더함) | 새 폴더(`.claude/arch/`, `.claude/skills/`, `templates/`의 틀)를 복사. 4.0에서 올라오면 옛 모듈(`gate/merge.js`·`worker.js`·`record.js`·`conflict.js`)과 settings의 옛 훅 줄을 지운다. settings에 `hooks`가 없어도 합치기가 깨지지 않게. git 2.38 요구는 merge-tree를 안 쓰면 뺀다 | `bash tests/install-hooks.sh`: 4.0을 깐 저장소에 다시 깔면 옛 모듈·훅 줄이 없고 원래 `pre-push`는 남음 |
+| 7. README·VERSION (웨이브 3) | `README.md`, `VERSION` | 5판으로 다시 쓴다: 목표 둘, 흐름, 장치 넷과 한계, 설치, 시험, 원천 다섯. 3번 줄 「새 4판은 pstack」을 지운다. `VERSION` 5.0.0 | `rg "새 4판은" README.md` 0건, `cat VERSION` = `5.0.0`, README에 적힌 경로가 모두 있음 |
+
+웨이브 1의 넷은 엔진 없이 동시에. 같은 파일을 두 기능이 건드리지 않는다(`tests/install.sh`는 1이 줄이고 6이 더한다 — 6이 1 위에서 돈다).
+
+테스트 변경 승인:
 
 사람 승인:
 
