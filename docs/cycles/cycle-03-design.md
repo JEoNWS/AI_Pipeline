@@ -27,7 +27,7 @@
 | 2 계획 | 코드 없이 결정만, 전역 제약·인터페이스, 일마다 반증 가능한 완료 조건(명령 0), 쪼개기는 워커 | superpowers writing-plans, 3.5.0 arch-plan, pstack figure-it-out | 정함 |
 | 3 구현 | 묻지 않고 「판정: 무엇 — 왜 — 틀리면 대가」. 멈추는 곳 다섯(배포, 데이터 삭제, 공유 브랜치 force-push, 바깥 메시지, 유료 의존성). 완료는 스크립트가 명령 0일 때만 적는다 | superpowers executing-plans·task-done, pstack worker.md, 3.5.0 | 정함 |
 | 3 구현 | 같은 파일을 건드리는 일은 한 워커로 묶고, 의존은 웨이브로 푼다 | NEX tree-loop 2-2 | 정함 |
-| 4 검증 | 일마다: 완료 조건 명령 0, 3번 실패면 접고 IMPOSSIBLE.md | superpowers task-done, NEX full-loop 2-2 | 제안 |
+| 4 검증 | 일마다: 완료 조건 명령 0, 3번 실패면 접고 IMPOSSIBLE.md | superpowers task-done, NEX full-loop 2-2 | 정함 |
 | 4 검증 | 합칠 때마다: 검증 명령 다시. 3번 안에 못 고치면 그 합치기를 되돌린다 | NEX tree-loop 4-4 | 정함 |
 | 4 검증 | 주기 끝 한 번: 완료 조건마다 읽기 전용 반박 에이전트 + 빠진 요구 스위퍼(자동), 관점별 리뷰(정확성·성능·단순화·유니티, 재현 시나리오 없는 지적은 버림). 심각한 지적이 남으면 한 웨이브 더 | NEX nex-goal-check·nex-code-review, superpowers 마지막 브랜치 리뷰 | 정함 |
 | 4 검증 | 게임 동작이 바뀐 주기에만: 주기 끝 반박 에이전트가 `verify-<앱>`으로 실제 게임 구동 확인. Unity 에디터는 하나씩 | pstack create-verification-skill | 정함 |
