@@ -60,6 +60,8 @@
 
 구조 고침 (2026-12-16): 웨이브 2 전에 틀의 설치 경로와 완료 조건 명령 감싸기를 전역 인터페이스에 더했다. `tests/install.sh` 목록에는 기능 6이 `ledger cross slot docs`를 더한다(`docs.sh`는 기능 5가 만든다 — 둘을 합친 뒤에 전체가 돈다).
 
+구조 고침 (2026-12-16): 기능 5가 `install.sh`에 한 줄을 더한다 — `THIRD-PARTY-NOTICES.md`를 프로젝트 `.claude/arch/THIRD-PARTY-NOTICES.md`로 복사(MIT는 사본마다 고지를 함께 두라고 한다). 기능 5는 먼저 cycle-03을 자기 브랜치에 합친다.
+
 테스트 변경 승인: tests/merge.sh tests/record.sh tests/conflict.sh tests/worker.sh tests/flow.sh tests/install.sh tests/lib.sh tests/install-hooks.sh
 
 사람 승인: 2026-12-16 「ㅇㅋ 시험 지우는 것까지 승인 ㄱㄱ」
