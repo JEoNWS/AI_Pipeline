@@ -45,7 +45,15 @@ ok git switch -qc cycle-02
 printf '| 1. 장부 | 통과 |\n' >> docs/cycles/cycle-02.md; ok git add -A
 ok at 2026-12-01T10:00:00+09:00 git commit -qm 보고
 echo x > x.txt; ok git add -A; ok at 2026-12-01T10:30:00+09:00 git commit -qm 덧붙임
+# 보고 표를 다시 고친 뒤 커밋: 근거는 「처음」 채운 커밋(10:00)이지 마지막(10:45)이 아니다
+printf '| 2. 지표 | 통과 |\n' >> docs/cycles/cycle-02.md; ok git add -A
+ok at 2026-12-01T10:45:00+09:00 git commit -qm 보고고침
 ok git switch -q main; ok at 2026-12-01T11:30:00+09:00 git merge -q --no-ff -m 합침 cycle-02
+# 결정 커밋의 작성자 시각(11:00)과 커미터 시각(11:30)을 다르게: 커미터 시각으로 잰다
+ok env GIT_COMMITTER_DATE=2026-12-01T11:30:00+09:00 git commit -q --amend --no-edit --date=2026-12-01T11:00:00+09:00
+ok test "$(git show -s --format=%aI HEAD)" != "$(git show -s --format=%cI HEAD)"
+# 합친 뒤의 더 늦은 main 커밋: 결정은 「처음」 담은 main 커밋(11:30)이지 마지막(12:30)이 아니다
+echo y > y.txt; ok git add -A; ok at 2026-12-01T12:30:00+09:00 git commit -qm 뒤
 ok git switch -qc cycle-03
 printf '## 보고\n| a | b |\n| --- | --- |\n| 1 | 2 |\n' > docs/cycles/cycle-03.md; ok git add -A
 ok at 2026-12-02T10:00:00+09:00 git commit -qm 보고3
