@@ -74,6 +74,8 @@
 
 웨이브 5는 기능 9 하나. 기능 8은 버린다(브랜치 `worktree-agent-a9d6f1b4e98a1306f`는 합치지 않는다).
 
+구조 고침 (2026-12-16, 사람 「이거 리드미에 적고 8지우고」): 기능 9가 README 한계에 「주기를 main에 합친 뒤 `metrics cycle-NN`을 다시 돌리면 늘 `⚠`가 뜬다(사람이 합친 것도 main이 바뀐 것)」를 더한다. 기능 8 브랜치·워크트리는 지웠다(8293a70).
+
 테스트 변경 승인 (주석 줄만): tests/main.sh tests/gate.sh tests/install-hooks.sh
 
 테스트 변경 승인: tests/merge.sh tests/record.sh tests/conflict.sh tests/worker.sh tests/flow.sh tests/install.sh tests/lib.sh tests/install-hooks.sh
