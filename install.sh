@@ -40,6 +40,7 @@ cp -R "$src/.claude/hooks/gate.js" "$src/.claude/hooks/gate" "$dst/.claude/hooks
 cp -R "$src/.claude/arch" "$dst/.claude/"
 # 스킬·틀은 묶음에 있을 때만 (없어도 설치는 계속한다)
 [ ! -d "$src/.claude/skills" ] || cp -R "$src/.claude/skills" "$dst/.claude/"
+[ ! -f "$src/THIRD-PARTY-NOTICES.md" ] || cp "$src/THIRD-PARTY-NOTICES.md" "$dst/.claude/arch/" # MIT: 사본마다 고지를 함께 둔다
 [ ! -f "$src/templates/cycle.md" ] || cp "$src/templates/cycle.md" "$dst/.claude/arch/cycle.md"
 [ ! -f "$src/templates/IMPOSSIBLE.md" ] || [ -f "$dst/docs/IMPOSSIBLE.md" ] || { mkdir -p "$dst/docs" && cp "$src/templates/IMPOSSIBLE.md" "$dst/docs/IMPOSSIBLE.md"; }
 cp "$src"/githooks/* "$dst/.githooks/"
