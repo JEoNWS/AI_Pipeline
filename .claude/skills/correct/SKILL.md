@@ -3,7 +3,7 @@ name: correct
 description: "에이전트가 이 저장소에서 거듭하는 실수를 찾아 하나씩 못 하게 만든다. 구조를 먼저, 그다음 타입, 고칠 길을 오류에 말하는 린트, 테스트를 쓰고, 문서는 마지막에. 새 검사가 실제 과거 실수에서 실패함을 증명한다. 사람이 바로잡았을 때, 같은 실수가 두 번 났을 때, 그것을 고치는 변경에서, /correct 로 부른다."
 ---
 
-<!-- pstack skills/correct/SKILL.md (MIT, Copyright (c) 2026 Lauren Tan)를 옮겼다. 고지는 THIRD-PARTY-NOTICES.md. -->
+<!-- pstack skills/correct/SKILL.md (MIT, Copyright (c) 2026 Lauren Tan)를 옮겼다. 고지는 묶음의 THIRD-PARTY-NOTICES.md, 설치한 프로젝트에서는 .claude/arch/THIRD-PARTY-NOTICES.md. -->
 
 # 실수 교정
 

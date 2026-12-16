@@ -26,5 +26,9 @@ no grep -q 'disable-model-invocation' "$c/skills/correct/SKILL.md"
 # 없앤 장치(승인 줄·검증 기록·합치기 검사)를 말하는 글이 .claude 에 없다. 메인 폴더의 워크트리 사본은 뺀다
 no grep -rqE --exclude-dir=worktrees 'arch-verified|사람 승인|merge-tree' "$c"
 
+# 기획은 주기 시작에 IMPOSSIBLE.md 를 읽고, 모델이 바뀌면 접은 일을 다시 올리고, 기각한 것은 조건과 함께 적는다
+ok grep -q '모델이 바뀌' "$c/agents/planner.md"
+ok grep -q '시험해 보고 기각함' "$c/agents/planner.md"
+
 echo "통과 $pass · 실패 $fail"
 [ "$fail" -eq 0 ]

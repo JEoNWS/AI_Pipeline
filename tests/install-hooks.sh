@@ -104,5 +104,10 @@ chmod +x "$tmp/oldgit/git"
 ok env PATH="$tmp/oldgit:$PATH" bash "$src/install.sh" "$PWD"
 ok test -e .claude/settings.json
 
+# 설치하면 MIT 고지가 프로젝트에도 있다 (사본마다 고지를 함께 둔다)
+mkdir -p "$tmp/mit" && cd "$tmp/mit" && git init -q
+ok bash "$src/install.sh" "$PWD"
+ok test -s .claude/arch/THIRD-PARTY-NOTICES.md
+
 echo "통과 $pass · 실패 $fail"
 [ "$fail" -eq 0 ]

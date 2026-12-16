@@ -4,7 +4,7 @@ description: "사용자처럼 앱을 몰아 동작을 증명하는 프로젝트 
 disable-model-invocation: true
 ---
 
-<!-- pstack skills/create-verification-skill/SKILL.md (MIT, Copyright (c) 2026 Lauren Tan)를 옮겼다. 고지는 THIRD-PARTY-NOTICES.md. -->
+<!-- pstack skills/create-verification-skill/SKILL.md (MIT, Copyright (c) 2026 Lauren Tan)를 옮겼다. 고지는 묶음의 THIRD-PARTY-NOTICES.md, 설치한 프로젝트에서는 .claude/arch/THIRD-PARTY-NOTICES.md. -->
 
 # 검증 스킬 만들기
 
