@@ -31,6 +31,7 @@
 | 4 검증 | 합칠 때마다: 검증 명령 다시. 3번 안에 못 고치면 그 합치기를 되돌린다 | NEX tree-loop 4-4 | 정함 |
 | 4 검증 | 주기 끝 한 번: 완료 조건마다 읽기 전용 반박 에이전트 + 빠진 요구 스위퍼(자동), 관점별 리뷰(정확성·성능·단순화·유니티, 재현 시나리오 없는 지적은 버림). 심각한 지적이 남으면 한 웨이브 더 | NEX nex-goal-check·nex-code-review, superpowers 마지막 브랜치 리뷰 | 정함 |
 | 4 검증 | 게임 동작이 바뀐 주기에만: 주기 끝 반박 에이전트가 `verify-<앱>`으로 실제 게임 구동 확인. Unity 에디터는 하나씩 | pstack create-verification-skill | 정함 |
+| 4 검증 | 주기 끝 반박 하나는 다른 회사 모델(codex → gemini 순으로 찾음). 없으면 다른 Claude 모델로 대신하고 보고에 표시 | pstack opening-a-pr.md:11 | 정함 |
 | 5 합치기 | 끝나는 순서대로 `--no-ff`. main은 사람만 — 에이전트의 main 커밋·합치기는 git 훅이 막는다 | NEX tree-loop 4-4, 4.0 `gate/main.js` | 제안 |
 | 5 충돌 | 미리: 일 쌍 점검표 + 같은 파일은 한 워커. 나면: 그 워커가 주기 브랜치를 합쳐 푼다. 합치기 직전 영향 판정으로 필요할 때만 다시 맞춘다. 세 번째면 기획이 순서를 다시 짠다 | superpowers preflight, NEX tree-loop 2-2, 4.0 `gate/conflict.js`, pstack autopilot-full.md:19 | 정함 |
 | 6 보고 | 「내가 내린 판정」 원문 그대로 + 사람이 판단할 것은 판단 형식 표(번호·문제·원인·방식 A·B·C·추천, 「J2 B」로 답) + 주장마다 측정함/추론함/추측 | superpowers finishing, 3.5.0 판단 형식, pstack poteto-mode | 제안 |
@@ -57,5 +58,4 @@
 
 ## 아직 사람에게 물을 것
 
-4. 다른 회사 모델 판정을 넣는가
 5. 이름과 버전
