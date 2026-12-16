@@ -24,11 +24,11 @@ flowchart LR
 | 단계 | 누가 | 무엇 |
 | --- | --- | --- |
 | 1. 캐묻기 | 기획 ↔ 사람, 한 번 | 기획이 `docs/IMPOSSIBLE.md`를 읽고 목표·설계안·완료 조건을 한 번에 내놓는다. 사람만 정할 것(재미·범위)은 추천을 붙여 같은 메시지에서 묻고 첫 답에서 끝낸다. 나머지는 에이전트가 정해 「내가 내린 판정」으로 올리고, 사람은 틀린 것만 되돌린다 |
-| 2. 계획 | 기획 | 주기 브랜치 `cycle-NN`과 `docs/cycles/cycle-NN.md`(틀 `.claude/arch/cycle.md`). 코드 없이 결정, 전역 제약과 인터페이스, 일마다 반증할 수 있는 완료 조건 명령(`bash -c '…'`, 0이면 완료). 쪼개기는 워커가 한다. 같은 파일을 쓰는 일은 한 워커로 묶고, 의존은 웨이브로 푼다. 첫 웨이브 전에 일 쌍 점검표를 커밋한다 |
+| 2. 계획 | 기획 | 주기 브랜치 `cycle-NN`(만들 때 `ledger.js start cycle-NN`으로 main 값을 적는다)과 `docs/cycles/cycle-NN.md`(틀 `.claude/arch/cycle.md`). 코드 없이 결정, 전역 제약과 인터페이스, 일마다 반증할 수 있는 완료 조건 명령(`bash -c '…'`, 0이면 완료). 쪼개기는 워커가 한다. 같은 파일을 쓰는 일은 한 워커로 묶고, 의존은 웨이브로 푼다. 첫 웨이브 전에 일 쌍 점검표를 커밋한다 |
 | 3. 웨이브 | 워커들 | 한 웨이브의 일을 동시에. 워커마다 워크트리 슬롯(`.claude/arch/slot.js`). 묻지 않고 결정마다 `판정: 무엇 — 왜 — 틀리면 대가` 한 줄. 테스트 하나 → 실패 확인 → 구현 → 통과 |
 | 4. 검증 세 겹 | 스크립트, 기획, 검증 에이전트 | 일마다: 완료 조건 명령이 0이어야 `.claude/arch/ledger.js`가 완료로 적는다. 3번 실패하면 접고 `docs/IMPOSSIBLE.md`에. 합칠 때마다: 검증 명령(`.claude/arch.json` `commands`)을 다시 돌리고, 3번 안에 못 고치면 그 합치기를 되돌린다. 주기 끝 한 번: 완료 조건마다 읽기 전용 반박, 빠진 요구 스위퍼, 관점 리뷰(정확성·성능·단순화, `.cs`가 바뀌면 유니티). 반박 하나는 다른 회사 모델로(`.claude/arch/cross.js`). 게임 동작이 바뀐 주기에만 `verify-<앱>`으로 실제 게임을 띄운다. 증거·재현 없는 지적은 버리고, 심각한 지적이 남으면 한 웨이브 더 |
 | 5. 합치기 | 기획 | 끝나는 순서대로 주기 브랜치에 `git merge --no-ff`. 직전에 영향이 있나를 판정해 필요할 때만 워커가 주기 브랜치를 자기 브랜치에 합쳐 다시 맞춘다. 충돌도 워커가 푼다. 같은 일의 세 번째 충돌이면 기획이 순서를 다시 짠다 |
-| 6. 보고 | 기획 → 사람 | `cycle-NN.md`의 「보고」: 결과 표, 「내가 내린 판정」 원문 그대로, 판단 형식 표(J1·J2…, 「J2 B」로 답), 주장마다 측정함/추론함/추측, 주기 끝 검증 결과, 지표, 접은 일 |
+| 6. 보고 | 기획 → 사람 | `cycle-NN.md`의 「보고」: 맨 위 main 줄(주기 동안 main이 바뀌었으면 경고), 결과 표, 「내가 내린 판정」 원문 그대로, 판단 형식 표(J1·J2…, 「J2 B」로 답), 주장마다 측정함/추론함/추측, 주기 끝 검증 결과, 지표, 접은 일 |
 | 7. main | 사람 | 틀린 판정만 되돌리고, 플레이하고, main에 `git merge`로 합친다. 설치가 `merge.ff=false`를 걸어 두어 `git merge`가 합치기 커밋을 만든다(지표 근거→결정 시간이 이걸로 잰다) |
 
 멈추고 보고하는 곳은 다섯이다: 배포, 데이터 삭제, 공유 브랜치 force-push, 바깥 사람에게 보내는 메시지, 유료 의존성. 기획은 합친 것이 0인 웨이브가 2번 이어져도 멈춘다. 동시 워커 수와 일 크기(배수)는 되돌린 비율이 낮을 때만 올린다.
@@ -47,7 +47,7 @@ flowchart LR
 
 | 장치 | 막는 것 | 어디 |
 | --- | --- | --- |
-| main 보호 git 훅 | Claude Code가 실행한(`CLAUDECODE=1`) main·master의 `git commit`과 합치기 커밋(pre-commit·pre-merge-commit). 문서만 바꿔도 막는다. `merge.ff=false`라 옵션 없는 `git merge`도 훅을 거친다. 이 두 훅을 부르지 않고 main을 옮기는 명령은 못 막는다(한계) | `.claude/hooks/gate/main.js` (`.githooks/pre-commit`·`pre-merge-commit`이 부른다) |
+| main 보호 git 훅 | 막기: 에이전트의 main 커밋·합치기 / 나머지 길은 보고 맨 위에 뜬다. 막기는 Claude Code가 실행한(`CLAUDECODE=1`) main·master의 `git commit`과 합치기 커밋(pre-commit·pre-merge-commit)이다. 문서만 바꿔도 막는다. `merge.ff=false`라 옵션 없는 `git merge`도 훅을 거친다. 이 두 훅을 부르지 않고 main을 옮기는 명령은 막지 않고(한계), 기획이 주기를 시작할 때 `ledger.js start`로 적은 main 값과 보고 때 값이 다르면 `ledger.js metrics` 첫 줄이 `⚠ 주기 동안 main 이 바뀜: <시작 값> → <지금 값>`을 내고 기획이 그것을 보고 맨 위에 옮긴다 | `.claude/hooks/gate/main.js` (`.githooks/pre-commit`·`pre-merge-commit`이 부른다), `.claude/arch/ledger.js start`·`metrics` |
 | 완료 스크립트 | 완료 조건 명령이 0이 아닌데 「완료」로 적기. 같은 일의 세 번째 실패면 「접음」 | `.claude/arch/ledger.js done` |
 | `permissions.deny` | `--no-verify`, `git commit -n`, `core.hooksPath`, `--ff-only` | `.claude/settings.json` |
 | 빌드·테스트 커밋 훅 | `codePaths` ∪ `testPaths`가 바뀐 커밋에서 `commands`가 실패한 것. `commands`가 비면 코드 커밋을 막고, 설정이 잘못되면(배열이 아니거나 `codePaths`가 빔) 문서 커밋까지 막는다 | `.claude/hooks/gate.js`, `.claude/hooks/gate/common.js` |
@@ -58,7 +58,8 @@ flowchart LR
 
 ### 한계
 
-- main 보호는 pre-commit·pre-merge-commit 훅이라 `git commit`과 합치기 커밋만 막는다. 이 두 훅을 부르지 않는 다음 명령은 Claude Code 안에서도(`CLAUDECODE=1`) main을 훅 없이 옮기고 종료 0으로 끝난다: `git merge --ff <브랜치>`(설정 `merge.ff=false`를 명령 줄이 이긴다), `git rebase <브랜치>`, `git cherry-pick <브랜치>`, `git revert --no-edit HEAD`, `git reset`·`git update-ref`. 이 가운데 `permissions.deny`에 든 것은 없다(main을 옮기는 것으로는 `--ff-only`만 들어 있다). 그래서 에이전트가 이 명령으로 main을 옮기지 않는 것은 글(`planner.md`의 「main에 커밋하거나 합치지 않는다」)에만 기댄다.
+- main 보호는 pre-commit·pre-merge-commit 훅이라 `git commit`과 합치기 커밋만 막는다. 이 두 훅을 부르지 않는 다음 명령은 Claude Code 안에서도(`CLAUDECODE=1`) main을 훅 없이 옮기고 종료 0으로 끝난다: `git merge --ff <브랜치>`(설정 `merge.ff=false`를 명령 줄이 이긴다), `git rebase <브랜치>`, `git cherry-pick <브랜치>`, `git revert --no-edit HEAD`, `git reset`·`git update-ref`. 이 가운데 `permissions.deny`에 든 것은 없다(main을 옮기는 것으로는 `--ff-only`만 들어 있다). 이것들은 막지 않고, 주기 동안 main이 바뀌었으면 보고 맨 위의 경고로 뜬다(뚫린 뒤에 보인다).
+- 그 경고는 main 값이 바뀌었는지만 본다. 누가 옮겼는지는 모른다: 사람이 주기 중에 main에 합쳐도 뜬다. 기획이 `start`를 적지 않았으면 `main: 시작 값 없음`으로 나오고 바뀜을 못 본다. 주기 중에 main을 옮겼다가 시작 값으로 되돌려 놓으면 뜨지 않는다.
 - 이 장치는 **실수를 막는다.** 작정한 우회는 막지 않는다: `GIT_*` 환경 변수나 `CLAUDECODE`를 바꾼 명령, 훅(`.githooks/`, `.claude/hooks/`) 고치기, 장부 파일 직접 고치기.
 - `CLAUDECODE=1`에 기대는 main 보호는 Codex 등 다른 에이전트나 사람의 터미널에는 적용되지 않는다.
 - 완료 스크립트는 완료 조건 명령의 종료 코드만 본다. 명령이 약하면 약한 대로 통과한다. 그래서 주기 끝 반박이 있다.
@@ -71,7 +72,9 @@ flowchart LR
 node .claude/arch/ledger.js metrics [cycle-NN]
 ```
 
-장부는 `<git common dir>/arch/ledger.tsv` 하나다(워크트리에서 적어도 메인 저장소에 모인다). 한 줄 = `시각(ISO)\t일\t사건\t시도 수`, 일 이름은 `cycle-NN/<짧은 이름>`, 사건은 `done`·`fail`·`fold`·`merged`·`reverted`. 워커가 `ledger.js done <일> -- <명령…>`, 기획이 `merged <일>`·`reverted <일>`을 적는다.
+주기를 주면 첫 줄이 main 줄이다: `main: 그대로 (<값>)`, `⚠ 주기 동안 main 이 바뀜: <시작 값> → <지금 값>`, `start`가 없으면 `main: 시작 값 없음`. 값은 커밋의 앞 일곱 자다.
+
+장부는 `<git common dir>/arch/ledger.tsv` 하나다(워크트리에서 적어도 메인 저장소에 모인다). 한 줄 = `시각(ISO)\t일\t사건\t시도 수`, 일 이름은 `cycle-NN/<짧은 이름>`, 사건은 `done`·`fail`·`fold`·`merged`·`reverted`·`start`. `start` 줄만 일 칸이 `cycle-NN`이고 넷째 칸이 그때 main 커밋(main이 없으면 master)이다. 워커가 `ledger.js done <일> -- <명령…>`, 기획이 `start <cycle-NN>`·`merged <일>`·`reverted <일>`을 적는다.
 
 | 지표 | 셈 |
 | --- | --- |

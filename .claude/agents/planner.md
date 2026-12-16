@@ -16,7 +16,7 @@ tools: Read, Grep, Glob, Bash, Agent, Skill, WebFetch, WebSearch, AskUserQuestio
 
 1. **캐묻기 (한 번).** 먼저 `docs/IMPOSSIBLE.md`를 읽는다. 모델이 바뀌었으면 「접음」 항목을 다시 시도할 일로 올린다. 「시험해 보고 기각함」 항목은 적힌 조건이 바뀌지 않았으면 다시 제안하지 않는다. 그다음 바뀔 코드를 끝까지 읽고 목표, 네 설계안, 완료 조건을 한 번에 내놓는다. 사람만 정할 것(재미·범위)은 추천을 붙여 같은 메시지에서 한 번에 묻는다. 첫 답에서 끝낸다. 나머지는 네가 정하고 보고의 「내가 내린 판정」에 올린다. 사람은 틀린 것만 되돌린다.
 
-2. **계획.** 주기 브랜치 `cycle-NN`을 main(합치기를 기다리는 앞 주기가 있으면 그 위)에서 만들고, `docs/cycles/cycle-NN.md`를 `.claude/arch/cycle.md` 틀대로 써서 커밋한다. 코드 없이 결정만 적는다.
+2. **계획.** 주기 브랜치 `cycle-NN`을 main(합치기를 기다리는 앞 주기가 있으면 그 위)에서 만들고, 곧바로 `node .claude/arch/ledger.js start cycle-NN`으로 그때 main 값을 장부에 적고, `docs/cycles/cycle-NN.md`를 `.claude/arch/cycle.md` 틀대로 써서 커밋한다. 코드 없이 결정만 적는다.
    - 모든 일에 그대로 넘길 전역 제약과 인터페이스.
    - 일 이름은 `cycle-NN/<짧은 이름>` (탭·줄바꿈 없음, 한글 가능).
    - 일마다 반증할 수 있는 완료 조건 명령 하나. 0으로 끝나면 그 일이 다 된 것이다. `bash -c '…'`로 감싼다 (Windows에서 `.cmd` 명령이 셸 없이 안 돌아 `fail`로 적히는 것을 막는다).
@@ -47,7 +47,7 @@ tools: Read, Grep, Glob, Bash, Agent, Skill, WebFetch, WebSearch, AskUserQuestio
    - **관점 리뷰**: 정확성·성능·단순화, `.cs`가 바뀌었으면 유니티. 관점마다 하나.
    - 증거나 재현 시나리오가 없는 지적은 버린다. 심각한 지적이 남으면 그것을 일로 만들어 한 웨이브 더 돌리고 주기 끝 검증을 다시 한다.
 
-9. **보고.** `cycle-NN.md`의 「보고」를 틀대로 채워 커밋하고 사람에게 알린다. `node .claude/arch/ledger.js metrics cycle-NN` 출력을 그대로 넣는다. 사람이 틀린 판정만 되돌리고, 플레이하고, main에 합친다.
+9. **보고.** `cycle-NN.md`의 「보고」를 틀대로 채워 커밋하고 사람에게 알린다. `node .claude/arch/ledger.js metrics cycle-NN` 출력을 그대로 넣고, 그 첫 줄(main이 그대로인가)은 「보고」 맨 위에도 옮긴다. `⚠ 주기 동안 main 이 바뀜`이면 고치거나 숨기지 않는다. 사람이 틀린 판정만 되돌리고, 플레이하고, main에 합친다.
 
 ## 배수
 
@@ -64,7 +64,7 @@ tools: Read, Grep, Glob, Bash, Agent, Skill, WebFetch, WebSearch, AskUserQuestio
 
 ## 장치는 넷
 
-main 보호 git 훅(에이전트의 main 커밋·합치기를 막는다), 완료 스크립트(`ledger.js done`), `permissions.deny`(`--no-verify`·`-n`·`core.hooksPath`), 빌드·테스트 커밋 훅. 이 글의 나머지는 장치가 아니다. 어긴 것이 반복되면 실수 교정이 장치로 바꾼다.
+main 보호 git 훅(에이전트의 main 커밋·합치기를 막는다. 나머지 길로 main이 옮겨지면 `ledger.js metrics` 첫 줄로 보고 맨 위에 뜬다), 완료 스크립트(`ledger.js done`), `permissions.deny`(`--no-verify`·`-n`·`core.hooksPath`), 빌드·테스트 커밋 훅. 이 글의 나머지는 장치가 아니다. 어긴 것이 반복되면 실수 교정이 장치로 바꾼다.
 
 ## 하지 않는 것
 

@@ -2,9 +2,11 @@
 // 장부와 지표. 「완료」는 말이 아니라 이 스크립트가 완료 조건 명령의 종료 코드를 보고 적는다.
 //   node .claude/arch/ledger.js done <일> -- <명령…>   명령이 0 이면 done, 아니면 fail (세 번째 fail 부터 fold 도)
 //   node .claude/arch/ledger.js merged <일> | reverted <일>
-//   node .claude/arch/ledger.js metrics [cycle-NN]
+//   node .claude/arch/ledger.js start <cycle-NN>      주기 시작 때 main 값을 적는다 (main 이 없으면 master)
+//   node .claude/arch/ledger.js metrics [cycle-NN]     주기를 주면 첫 줄은 그 뒤 main 이 바뀌었나
 // 장부는 <git common dir>/arch/ledger.tsv 하나. 워크트리에서 적어도 메인 저장소에 모인다.
 // 한 줄 = 시각(ISO)\t일\t사건\t시도 수. 시도 수 = 그 일의 done·fail 줄 수(이번 것 포함).
+// start 줄만 다르다: 일 칸은 cycle-NN, 넷째 칸은 그때 main 커밋.
 'use strict';
 
 const fs = require('fs');
@@ -27,6 +29,9 @@ const write = (task, event, n) => {
 const checkTask = (task) => {
   if (!/^cycle-\d+\/[^\t\r\n]+$/.test(task || '')) die(`일 이름은 cycle-NN/<짧은 이름> 이어야 합니다: ${task || '(없음)'}`);
 };
+const mainRefOf = () => ['main', 'master'].find((b) => git(['rev-parse', '--verify', '-q', `refs/heads/${b}`]));
+const mainHead = () => { const b = mainRefOf(); return b ? git(['rev-parse', `refs/heads/${b}`]) : ''; };
+const checkCycle = (c) => { if (!/^cycle-\d+$/.test(c || '')) die(`주기는 cycle-NN 이어야 합니다: ${c || '(없음)'}`); };
 const ratio = (a, b) => (b ? `${a}/${b} (${Math.round((100 * a) / b)}%)` : '0/0');
 
 // 근거 = 주기 문서의 「## 보고」 아래 표에 내용 줄이 처음 생긴 커밋. 결정 = 그 커밋을 처음 담은 main 커밋(첫 부모 줄).
@@ -44,7 +49,7 @@ function evidenceToDecision(cycle) {
     .find((h) => reported(git(['show', `${h}:${file}`])));
   if (!evidence) return '보고 없음';
   const at = (h) => git(['show', '-s', '--format=%cI', h]);
-  const mainRef = ['main', 'master'].find((b) => git(['rev-parse', '--verify', '-q', `refs/heads/${b}`]));
+  const mainRef = mainRefOf();
   const holds = new Set([evidence, ...git(['rev-list', '--ancestry-path', `${evidence}..${mainRef || 'HEAD'}`]).split('\n')]);
   const decision = mainRef && git(['rev-list', '--first-parent', '--reverse', mainRef]).split('\n').find((h) => holds.has(h));
   const from = `보고 ${evidence.slice(0, 7)} ${at(evidence)}`;
@@ -71,13 +76,26 @@ if (cmd === 'done') {
 } else if (cmd === 'merged' || cmd === 'reverted') {
   checkTask(task);
   write(task, cmd, tries(task));
+} else if (cmd === 'start') {
+  checkCycle(task);
+  const head = mainHead() || die('main 도 master 도 없습니다.');
+  write(task, 'start', head);
+  console.log(`시작: ${task} (main ${head.slice(0, 7)})`);
 } else if (cmd === 'metrics') {
-  if (task && !/^cycle-\d+$/.test(task)) die(`주기는 cycle-NN 이어야 합니다: ${task}`);
+  if (task) {
+    checkCycle(task);
+    // 막지 못한 길로 main 이 옮겨졌으면 보고 맨 위에 크게 보인다. 누가 옮겼는지는 모른다.
+    const start = rows().find((r) => r[1] === task && r[2] === 'start');
+    const now = mainHead();
+    if (!start) console.log('main: 시작 값 없음');
+    else if (start[3] === now) console.log(`main: 그대로 (${now.slice(0, 7)})`);
+    else console.log(`⚠ 주기 동안 main 이 바뀜: ${start[3].slice(0, 7)} → ${now.slice(0, 7) || '(없음)'}`);
+  }
   const mine = rows().filter((r) => (task ? r[1].startsWith(`${task}/`) : true));
   const count = (ev, keep = () => true) => mine.filter((r) => r[2] === ev && keep(r)).length;
   console.log(`되돌린 비율: ${ratio(count('reverted'), count('merged'))}`);
   for (const c of task ? [task] : [...new Set(mine.map((r) => r[1].split('/')[0]))]) console.log(`근거→결정 시간 ${c}: ${evidenceToDecision(c)}`);
   console.log(`제때 접은 비율: ${ratio(count('fold', (r) => Number(r[3]) <= 3), count('fold'))}`);
 } else {
-  die('쓰임: done <일> -- <명령…> | merged <일> | reverted <일> | metrics [cycle-NN]');
+  die('쓰임: done <일> -- <명령…> | merged <일> | reverted <일> | start <cycle-NN> | metrics [cycle-NN]');
 }

@@ -77,5 +77,37 @@ ok grep -qx '되돌린 비율: 2/5 (40%)' all
 ok grep -q '^근거→결정 시간 cycle-02: 90분 ' all
 ok grep -q '^근거→결정 시간 cycle-03: 아직 main 에 없음' all
 
+# start: 주기 시작 때 main 값을 적는다. metrics 첫 줄은 main 이 그대로인지 보인다
+node "$L" metrics cycle-02 | head -1 > f0
+ok grep -qx 'main: 시작 값 없음' f0
+s="$(git rev-parse main)"
+ok node "$L" start cycle-04
+ok grep -qP "^\d{4}-[^\t]+\tcycle-04\tstart\t$s\$" .git/arch/ledger.tsv
+no node "$L" start cycle-04/x
+no node "$L" start
+node "$L" metrics cycle-04 > f1
+ok test "$(head -1 f1)" = "main: 그대로 (${s:0:7})"
+no grep -q '⚠' f1
+# start 줄은 다른 지표를 흐리지 않는다
+ok grep -qx '되돌린 비율: 0/0' f1
+node "$L" metrics > all2
+ok grep -qx '되돌린 비율: 2/5 (40%)' all2
+ok grep -qx '제때 접은 비율: 2/4 (50%)' all2
+# 사람이 주기 중에 main 을 옮기면 첫 줄이 두 값과 함께 경고한다
+ok git switch -q main; echo z > z.txt; ok git add -A; ok git commit -qm 사람; t="$(git rev-parse main)"
+node "$L" metrics cycle-04 > f2
+ok test "$(head -1 f2)" = "⚠ 주기 동안 main 이 바뀜: ${s:0:7} → ${t:0:7}"
+# main 이 없으면 master, 둘 다 없으면 적지 않는다
+cd "$tmp"; ok git init -q -b master ms; cd ms && git config user.name t && git config user.email t@t
+ok git commit -q --allow-empty -m init; u="$(git rev-parse master)"
+ok node "$L" start cycle-05
+ok grep -qP "\tcycle-05\tstart\t$u\$" .git/arch/ledger.tsv
+node "$L" metrics cycle-05 > f3
+ok test "$(head -1 f3)" = "main: 그대로 (${u:0:7})"
+cd "$tmp"; ok git init -q -b dev nd; cd nd && git config user.name t && git config user.email t@t
+ok git commit -q --allow-empty -m init
+no node "$L" start cycle-06
+ok test ! -e .git/arch/ledger.tsv
+
 echo "통과 $pass · 실패 $fail"
 [ "$fail" -eq 0 ]
