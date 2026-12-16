@@ -55,5 +55,24 @@ sleep 1 # 죽인 프로세스가 거둬질 틈
 ok test -s "$tmp/pid"
 no kill -0 "$(cat "$tmp/pid")"
 
+# 둘 다 답하면 codex 가 먼저다
+ok fake codex 'echo codex-답'
+ok fake gemini 'echo gemini-답'
+cross
+ok code 0
+ok line1 '모델: codex'
+ok has 'codex-답'
+no has 'gemini-답'
+
+# 0이 아니면 stdout 에 쓴 것이 있어도 실패: gemini 로 넘어가고, gemini 도 없으면 3
+ok fake codex 'echo 부분답; exit 1'
+cross
+ok code 0
+ok line1 '모델: gemini'
+no has '부분답'
+ok fake gemini 'exit 1'
+cross
+ok code 3
+
 echo "통과 $pass · 실패 $fail"
 [ "$fail" -eq 0 ]
