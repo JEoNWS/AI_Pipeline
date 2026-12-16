@@ -4,7 +4,7 @@
 set -u
 dir="$(cd "$(dirname "$0")" && pwd)"
 pass=0; fail=0
-for t in gate main install-hooks; do
+for t in gate main install-hooks ledger cross slot docs; do
   out="$(bash "$dir/$t.sh")"
   last="${out##*$'\n'}"
   [ -n "${out%"$last"}" ] && printf '%s' "${out%"$last"}" | sed "s|^|$t.sh: |"
