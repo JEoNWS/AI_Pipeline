@@ -38,6 +38,8 @@
 - `node .claude/arch/cross.js <프롬프트 파일>` → 종료 0이면 첫 줄 `모델: <이름>` 뒤에 답. 다른 회사 모델이 없거나 실패·시간 초과면 종료 3.
 - `node .claude/arch/slot.js <번호> <새 브랜치> <기준>` → 슬롯 경로 한 줄. 슬롯은 `.claude/worktrees/slot-<번호>`.
 - git 훅은 `.claude/hooks/gate.js`(이름 유지, 설치기가 이 이름으로 옛 훅 줄을 걸러 낸다).
+- 틀: 묶음 `templates/cycle.md` → 프로젝트 `.claude/arch/cycle.md`(설치할 때마다 덮어씀), 묶음 `templates/IMPOSSIBLE.md` → 프로젝트 `docs/IMPOSSIBLE.md`(없을 때만). 기획 지시문은 이 프로젝트 쪽 경로를 쓴다.
+- 완료 조건 명령은 `bash -c '…'`로 감싼다 (Windows에서 `.cmd` 명령이 셸 없이 안 돌아 `fail`로 적히는 것을 막는다).
 - 시험은 4.0 방식: `tests/<기능>.sh`가 `tests/lib.sh`를 source하고 마지막 줄 `통과 N · 실패 M`.
 
 | 기능 | 어디에 | 어떻게 | 테스트 (작동하는지 하나) |
@@ -55,6 +57,8 @@
 구조 고침 (2026-12-16, 승인 뒤): 기능 1의 rg 범위를 `.claude/hooks`·`settings.json`으로 좁히고, `.claude` 전체 0건은 기능 5의 완료 조건으로 옮겼다. `planner.md`가 기능 5의 파일이라 기능 1이 채울 수 없었다.
 
 구조 고침 (2026-12-16): 일 이름을 「짧은 영문」에서 「짧은 이름(탭·줄바꿈 없음, 한글 가능)」으로. 한글 경로·이름을 시험하는 구현을 그대로 받는다.
+
+구조 고침 (2026-12-16): 웨이브 2 전에 틀의 설치 경로와 완료 조건 명령 감싸기를 전역 인터페이스에 더했다. `tests/install.sh` 목록에는 기능 6이 `ledger cross slot docs`를 더한다(`docs.sh`는 기능 5가 만든다 — 둘을 합친 뒤에 전체가 돈다).
 
 테스트 변경 승인: tests/merge.sh tests/record.sh tests/conflict.sh tests/worker.sh tests/flow.sh tests/install.sh tests/lib.sh tests/install-hooks.sh
 
