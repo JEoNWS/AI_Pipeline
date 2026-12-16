@@ -60,6 +60,7 @@ flowchart LR
 
 - main 보호는 pre-commit·pre-merge-commit 훅이라 `git commit`과 합치기 커밋만 막는다. 이 두 훅을 부르지 않는 다음 명령은 Claude Code 안에서도(`CLAUDECODE=1`) main을 훅 없이 옮기고 종료 0으로 끝난다: `git merge --ff <브랜치>`(설정 `merge.ff=false`를 명령 줄이 이긴다), `git rebase <브랜치>`, `git cherry-pick <브랜치>`, `git revert --no-edit HEAD`, `git reset`·`git update-ref`. 이 가운데 `permissions.deny`에 든 것은 없다(main을 옮기는 것으로는 `--ff-only`만 들어 있다). 이것들은 막지 않고, 주기 동안 main이 바뀌었으면 보고 맨 위의 경고로 뜬다(뚫린 뒤에 보인다).
 - 그 경고는 main 값이 바뀌었는지만 본다. 누가 옮겼는지는 모른다: 사람이 주기 중에 main에 합쳐도 뜬다. 기획이 `start`를 적지 않았으면 `main: 시작 값 없음`으로 나오고 바뀜을 못 본다. 주기 중에 main을 옮겼다가 시작 값으로 되돌려 놓으면 뜨지 않는다.
+- 사람이 주기를 main에 합친 뒤 `metrics cycle-NN`을 다시 돌리면 늘 `⚠`가 뜬다(사람이 합친 것도 main이 바뀐 것). 근거→결정 시간을 보려고 다시 돌릴 때도 이 경고가 같이 나온다. 그래서 경고는 보고 때(main에 합치기 전) 읽는다.
 - 이 장치는 **실수를 막는다.** 작정한 우회는 막지 않는다: `GIT_*` 환경 변수나 `CLAUDECODE`를 바꾼 명령, 훅(`.githooks/`, `.claude/hooks/`) 고치기, 장부 파일 직접 고치기.
 - `CLAUDECODE=1`에 기대는 main 보호는 Codex 등 다른 에이전트나 사람의 터미널에는 적용되지 않는다.
 - 완료 스크립트는 완료 조건 명령의 종료 코드만 본다. 명령이 약하면 약한 대로 통과한다. 그래서 주기 끝 반박이 있다.
